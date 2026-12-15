@@ -8,14 +8,39 @@
         <meta name="author" content="Ari Caldeira" />
         <meta name="theme-color" content="black" />
         <link rel="manifest" href="/calculator/manifest.webmanifest" crossorigin="use-credentials" />
+
         <link rel="preconnect" href="https://midia.tauga.online" crossorigin="anonymous"/>
-        <link rel="icon" type="image/svg+xml" href="https://midia.tauga.online/img/sezimal/calculator-icon.svg" />
-        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/iosevka/font-iosevka-qp.css" />
-        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/iosevka/font-iosevka-mono.css" />
-        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/libertinus/font-libertinus-serif.css" />
+        <link rel="icon" type="image/svg+xml" href="https://midia.tauga.online/img/sezimal/shastadari-logo-white-on-red.svg" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/likhama/likhama-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/likhama.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/janatanam/janatanam-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/janatanam.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/janatanam-pustakam/janatanam-pustakam-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/janatanam-pustakam.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/noto-sans-sezimal/noto-sans-sezimal-roman.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/noto-sans-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/iosevka-sezimal/iosevka-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/iosevka-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/iosevka-sezimal-qp/iosevka-sezimal-qp-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/iosevka-sezimal-qp.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-sans-sezimal/libertinus-sans-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-sans-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-serif-sezimal/libertinus-serif-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-serif-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-math-sezimal/libertinus-math-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-math-sezimal.css" crossorigin="anonymous" />
+
         <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/noto/font-noto-devanagari.css" />
-        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/noto/font-noto.css" />
-        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/constellation/font-constellation.css" />
+
         <link rel="stylesheet" type="text/css" href="/static/css/calculator.css" />
     </head>
     <body>
@@ -146,7 +171,7 @@
             </div>
             <div id="expression" hidden>0</div>
             <div id="decimal_expression" hidden>0</div>
-            <div id="clipboard_expression" contenteditable="true"></div>
+            <div id="clipboard_expression" contenteditable="true" hidden></div>
         </div>
         <div id="buttons" class="buttons">
             {sezimal_buttons_table}

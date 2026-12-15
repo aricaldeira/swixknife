@@ -30,13 +30,9 @@ _OPERATOR = {
     '*': ' __MULTIPLY__ ',
     '%': ' __PERCENT__ ',
     '‰': ' __PERMILLE__ ',
-    '‱': ' __PERMYRIAD__ ',
     '󱹰': ' __PERSIX__ ',
     '󱹱': ' __PERNIF__ ',
     '󱹲': ' __PERARDA__ ',
-    '󱹳': ' __PERSIXARDA__ ',
-    '󱹴': ' __PERNIFARDA__ ',
-    '󱹵': ' __PERSHADARA__ ',
     '±': ' __PLUS_MINUS__ ',
     'mod': ' __MODULO__ ',
     '!': ' __FACTORIAL__ ',
@@ -220,13 +216,9 @@ _NICE_OPERATION = {
     '__POWER__': ' ^ ',
     '__PERCENT__': '%',
     '__PERMILLE__': '‰',
-    '__PERMYRIAD__': '‱',
     '__PERSIX__': '󱹰',
     '__PERNIF__': '󱹱',
     '__PERARDA__': '󱹲',
-    '__PERSIXARDA__': '󱹳',
-    '__PERNIFARDA__': '󱹴',
-    '__PERSHADARA__': '󱹵',
     '__LEFT_PARENTHESIS__': '(',
     '__RIGHT_PARENTHESIS__': ')',
     '__NATURAL_LOGARITHM__': 'ln',
@@ -281,19 +273,14 @@ _PER_OPERATIONS = ('__PERCENT__', '__PERMILLE__', '__PERMYRIAD__', '__PERSIX__',
 _PER_OPERATIONS_DECIMAL_TO_SEZIMAL = (
     ('%', ' / 244', ' ÷ 24̄', ' ÷ 󱸂󱸜'),
     ('‰', ' / 4_344', ' ÷ 3̄4̄', ' ÷ 󱸛󱸜'),
-    ('‱', ' / 114_144', ' ÷ 1̇1̄4̄', ' ÷ 󱸇󱸙󱸜'),
 )
 
 _PER_OPERATIONS_SEZIMAL_TO_DECIMAL = (
     ('%', ' / 36'),
     ('‰', ' / 216'),
-    ('‱', ' / 1_296'),
     ('󱹰', ' / 6'),
     ('󱹱', ' / 36'),
     ('󱹲', ' / 216'),
-    ('󱹳', ' / 1_296'),
-    ('󱹴', ' / 7_776'),
-    ('󱹵', ' / 46_656'),
 )
 
 _NO_SPACE_OPERATIONS = (

@@ -67,8 +67,8 @@ const sezimal_calculator_pt_text = {
     <li>[ × ] - o botão de multiplicação, pressionado duas vezes seguidas, dá o operador ! fatorial;</li><br/>
     <li>[ ÷ ] - o botão de divisão, pressionado duas vezes seguidas, dá a barra de frações ⁄ , que permite entrar números em formato de fração diretamente; pressionado uma terceira vez, dá o operador <i>mód</i> módulo;</li><br/>
     <li>[ ^ ] - o botão da exponenciação alterna entre as operações ^ (exponenciação), ² (elevado ao quadrado), √ (raiz quadrada), ³ (elevado ao cubo), ∛ (raiz cúbica), ^ 1⁄ (raiz arbitrária), e daí de volta para a  ^ exponenciação;</li><br/>
-    <li>[ 󱹱 ] - o botão de por nife alterna entre as operações 󱹱 (por nife 10²), 󱹲 (por arda 10³), 󱹳 (por seis arda 10⁴), 󱹴 (por nife arda 10⁵), 󱹵 (por xadara 10¹⁰) - só na base sezimal;</li><br/>
-    <li>[ % ] - o botão de porcentagem alterna entre as operações % (por cento 14²), ‰ (por milhar 14³), ‱ (por miríade/dez mil 10⁴) - só na base decimal;</li><br/>
+    <li>[ 󱹱 ] - o botão de por nife alterna entre as operações 󱹱 (por nife 10²), 󱹲 (por arda 10³) - só na base sezimal;</li><br/>
+    <li>[ % ] - o botão de porcentagem alterna entre as operações % (por cento 14²), ‰ (por milhar 14³) - só na base decimal;</li><br/>
     <li>[ sen ] - o botão da função seno alterna entre as funções sen, asen, csc, acsc;</li><br/>
     <li>[ cos ] - o botão da função cosseno alterna entre as funções cos, acos, sec, asec;</li><br/>
     <li>[ tan ] - o botão da função tangente alterna entre as funções tan, atan, cot, acot;</li><br/>
@@ -88,9 +88,9 @@ const sezimal_calculator_pt_text = {
             <li>[ 4.4 ] / [ 󱸄.󱸄 ] - separadores decimais/tradicionais, de acordo com o locale (idioma e país) selecionados, a cada quatro dígitos (como no site seximal.net); isso também altera, em inglês, o resultado do mostrador do número por extenso, que passa a usar seis nife e unexião no lugar de arda e xadara;</li>
         </ul>
     </li><br/>
-    <li>[ nife 5̆ ] / [ nife 󱸣 ] - define o uso e conversão do mostrador nifesimal:<br/>
+    <li>[ nife 󱻳 ] / [ nife 󱸣 ] - define o uso e conversão do mostrador nifesimal:<br/>
         <ul>
-            <li>[ nife 5̆ ] / [ nife 󱸣 ] - o mostrator nifesimal usa dígitos regularizados (veja abaixo);</li><br/>
+            <li>[ nife 󱻳 ] / [ nife 󱸣 ] - o mostrator nifesimal usa dígitos regularizados (veja abaixo);</li><br/>
             <li>[ nife Z ] - o mostrator nifesimal usa os dígitos 0123456789 e letras a partir do número 14 (em decimal, dez);</li><br/>
             <li>[ <span style="color: #666;">nife</span> ] - oculta o mostrador nifesimal;</li>
         </ul>
@@ -670,7 +670,6 @@ const sezimal_calculator_pt_text = {
     'option-units-spn-sampurna': 'sampurnas – spn',
     'option-decimal-units-spn-cent': 'por cento – %',
     'option-decimal-units-spn-thousand': 'por milhar – ‰',
-    'option-decimal-units-spn-ten-thousand': 'por miríade – ‱',
     'option-decimal-units-spn-pcm': 'partes por cem mil – pcm',
     'option-decimal-units-spn-ppm': 'partes por milhão – ppm',
 

@@ -39,12 +39,6 @@ def sezimal_spellout(number: str | int | float | Decimal | Sezimal | SezimalInte
         number = 'SH-p/n ' + number[0:-1]
     elif number[-1] in ('‰', '󱹲'):
         number = 'SH-p/a ' + number[0:-1]
-    elif number[-1] in ('‱', '󱹳'):
-        number = 'SH-p/sa ' + number[0:-1]
-    elif number[-1] == '󱹴':
-        number = 'SH-p/na ' + number[0:-1]
-    elif number[-1] == '󱹵':
-        number = 'SH-p/x ' + number[0:-1]
     elif number[-1] == '󱹶':
         number = 'SH-p/sx ' + number[0:-1]
     elif number[-1] == '󱹷':

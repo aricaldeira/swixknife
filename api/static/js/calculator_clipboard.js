@@ -19,7 +19,7 @@ const ALLOWED_SEZIMAL_CHARACTERS = [
     '󱸀', '󱸁', '󱸂', '󱸃', '󱸄', '󱸅',
     ',', '„', '.', '‥', '󱹮', '󱹯',
     '_', '+', '-', '*', '/', '⁄',
-    '󱹱', '󱹲', '󱹳', '󱹴', '󱹵', '󱹶', '󱹷',
+    '󱹱', '󱹲', '󱹶', '󱹷',
 ];
 
 const ALLOWED_DECIMAL_CHARACTERS = [
@@ -27,7 +27,7 @@ const ALLOWED_DECIMAL_CHARACTERS = [
     '󱸀', '󱸁', '󱸂', '󱸃', '󱸄', '󱸅',
     ',', '„', '.', '‥', '󱹮', '󱹯',
     '_', '+', '-', '*', '/', '⁄',
-    '%', '‰', '‱',
+    '%', '‰',
 ];
 
 document.addEventListener('paste', event => {

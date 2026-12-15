@@ -235,21 +235,12 @@ def api_calculator_process() -> dict:
         calculator.expression = dados['expression'][:-2] + '‰ '
 
     elif dados['value'] == '%' and dados['expression'].endswith('‰ '):
-        calculator.expression = dados['expression'][:-2] + '‱ '
-
-    elif dados['value'] == '%' and dados['expression'].endswith('‱ '):
         calculator.expression = dados['expression'][:-2] + '% '
 
     elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹱 '):
         calculator.expression = dados['expression'][:-2] + '󱹲 '
 
     elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹲 '):
-        calculator.expression = dados['expression'][:-2] + '󱹳 '
-
-    elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹳 '):
-        calculator.expression = dados['expression'][:-2] + '󱹵 '
-
-    elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹵 '):
         calculator.expression = dados['expression'][:-2] + '󱹱 '
 
     elif dados['value'] == 'τ' and dados['expression'].endswith('τ'):

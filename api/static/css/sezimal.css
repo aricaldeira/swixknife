@@ -12,15 +12,9 @@
     text-rendering: optimizeLegibility;
     font-variant-ligatures: common-ligatures;
 
-    /*
-     / Font Andika
-    */
-    font-family: 'Andika', 'Noto Sans', sans-serif;
-    --font-family-sans-serif: 'Andika', 'Noto Sans', sans-serif;
+    font-family: 'Likhama', 'Noto Sans', sans-serif;
+    --font-family-sans-serif: 'Likhama', 'Noto Sans', sans-serif;
     --font-family-monospace: 'Iosevka', 'Noto Sans Mono', monospace;
-    font-feature-settings: 'cv31', 'cv34', 'cv35', 'cv39', 'cv52', 'cv25', 'cv79', 'cv70', 'cv01', 'cv04';
-    -moz-font-feature-settings: 'cv31=1,cv34=1,cv35=1,cv39=1,cv52=1,cv25=1,cv79=1,cv70=1,cv01=1,cv04=1';
-    -webkit-font-feature-settings: 'cv31', 'cv34', 'cv35', 'cv39', 'cv52', 'cv25', 'cv79', 'cv70', 'cv01', 'cv04';
 }
 
 html, body {
@@ -77,7 +71,7 @@ a:hover {
 }
 
 .sezimal {
-     font-family: 'Andika', 'Noto Sans', 'Noto Color Emoji', sans-serif;
+     font-family: 'Likhama', 'Noto Sans', 'Noto Color Emoji', sans-serif;
 /*     font-size: 0.9em; */
 }
 
@@ -87,7 +81,7 @@ a:hover {
 }
 
 .decimal {
-     font-family: 'Andika', 'Noto Sans', 'Noto Color Emoji', sans-serif;
+     font-family: 'Likhama', 'Noto Sans', 'Noto Color Emoji', sans-serif;
     font-size: 0.6em;
     color: #616161;
 }
@@ -98,7 +92,7 @@ span.decimal::after {
 /*     content: '₁₄'; */
 }
 .decimal_explanation {
-    font-family: 'Andika', sans-serif;
+    font-family: 'Likhama', sans-serif;
     font-style: italic;
     font-size: 0.5em;
     color: #616161;

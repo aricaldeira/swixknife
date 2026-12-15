@@ -61,8 +61,8 @@ const sezimal_calculator_bz_text = Object.assign({}, sezimal_calculator_pt_text,
     <li>[ × ] - u botawn di muwtiplikasawn, presionadu duas vezis segidas, dá u operador ! fatoriaw;</li><br/>
     <li>[ ÷ ] - u botawn di divizawn, presionadu duas vezis segidas, dá a barra di frasoyns ⁄ , ki permiti entrar númerus in formatu di frasawn dirètamenti; presionadu uma tersera vez, dá u operador <i>mód</i> módulu;</li><br/>
     <li>[ ^ ] - u botawn da esponensyasawn awtèrna entri as operasoyns ^ (esponensyasawn), ² (elevadu aw kwadradu), √ (raiz kwadrada), ³ (elevadu aw kubu), ∛ (raiz kúbika), ^ 1⁄ (raiz arbitrarya), y daí di vòwta pra  ^ esponensyasawn;</li><br/>
-    <li>[ 󱹱 ] - u botawn di pur nifi awtèrna entri as operasoyns 󱹱 (pur nifi 10²), 󱹲 (pur arda 10³), 󱹳 (pur sêys arda 10⁴), 󱹴 (pur nifi arda 10⁵), 󱹵 (pur xadara 10¹⁰) - sò na bazi sezimaw;</li><br/>
-    <li>[ % ] - u botawn di porsentajen awtèrna entri as operasoyns % (pur sentu 14²), ‰ (pur milyar 14³), ‱ (pur miríadi/dèys miw 10⁴) - sò na bazi desimaw;</li><br/>
+    <li>[ 󱹱 ] - u botawn di pur nifi awtèrna entri as operasoyns 󱹱 (pur nifi 10²), 󱹲 (pur arda 10³) - sò na bazi sezimaw;</li><br/>
+    <li>[ % ] - u botawn di porsentajen awtèrna entri as operasoyns % (pur sentu 14²), ‰ (pur milyar 14³) - sò na bazi desimaw;</li><br/>
     <li>[ sen ] - u botawn da funsawn senu awtèrna entri as funsoyns sen, asen, ksk, aksk;</li><br/>
     <li>[ kos ] - u botawn da funsawn kosenu awtèrna entri as funsoyns kos, akos, sek, asek;</li><br/>
     <li>[ tan ] - u botawn da funsawn tanjenti awtèrna entri as funsoyns tan, atan, kot, akot;</li><br/>
@@ -82,9 +82,9 @@ const sezimal_calculator_bz_text = Object.assign({}, sezimal_calculator_pt_text,
             <li>[ 4.4 ] / [ 󱸄.󱸄 ] - separadoris desimays/tradisyonays, di akordu ku lokali (idioma y paiz) selesyonadus, a kada kwatru díjitus (komu nu sayti seximal.net); isu tanbeyn awtèra, in inglez, u rezuwtadu du mostrador du númeru pur estensu, ki pasa a uzar sêys nifi y uneksiawn nu lugar di arda y xadara;</li>
         </ul>
     </li><br/>
-    <li>[ nifi 5̆ ] / [ nifi 󱸣 ] - defini u uzu y konversawn du mostrador nifezimaw:<br/>
+    <li>[ nifi 󱻳 ] / [ nifi 󱸣 ] - defini u uzu y konversawn du mostrador nifezimaw:<br/>
         <ul>
-            <li>[ nifi 5̆ ] / [ nifi 󱸣 ] - u mostrador nifezimaw uza díjitus regularizadus (veja abaxu);</li><br/>
+            <li>[ nifi 󱻳 ] / [ nifi 󱸣 ] - u mostrador nifezimaw uza díjitus regularizadus (veja abaxu);</li><br/>
             <li>[ nifi Z ] - u mostrator nifezimaw uza us díjitus 0123456789 y letras a partir du númeru 14 (in desimaw, dèys);</li><br/>
             <li>[ <span style="color: #666;">nifi</span> ] - okuwta u mostrador nifezimaw;</li>
         </ul>
@@ -113,7 +113,7 @@ const sezimal_calculator_bz_text = Object.assign({}, sezimal_calculator_pt_text,
             <li>+20: 0̈1̈2̈3̈4̈5̈ 󱸌󱸍󱸎󱸏󱸐󱸑 <span style="font-family: 'Sezimal Mono', monospace;">CDEFGH</span></li><br/>
             <li>+30: 0̊1̊2̊3̊4̊5̊ 󱸒󱸓󱸔󱸕󱸖󱸗 <span style="font-family: 'Sezimal Mono', monospace;">IJKLMN</span></li><br/>
             <li>+40: 0̄1̄2̄3̄4̄5̄ 󱸘󱸙󱸚󱸛󱸜󱸝 <span style="font-family: 'Sezimal Mono', monospace;">OPQRST</span></li><br/>
-            <li>+50: 0̆1̆2̆3̆4̆5̆ 󱸞󱸟󱸠󱸡󱸢󱸣 <span style="font-family: 'Sezimal Mono', monospace;">UVWXYZ</span></li><br/>
+            <li>+50: 0̆1̆2̆3̆4̆󱻳 󱸞󱸟󱸠󱸡󱸢󱸣 <span style="font-family: 'Sezimal Mono', monospace;">UVWXYZ</span></li><br/>
             <li>˚ è a parte di sima du 󱸃;  ˉ è a parte di sima du 󱸄; ˘ veyn da parte di sima du 󱸅</li>
         </ul>
     </li>
@@ -662,7 +662,6 @@ const sezimal_calculator_bz_text = Object.assign({}, sezimal_calculator_pt_text,
     'option-units-spn-sampurna': 'sanpurnas – spn',
     'option-decimal-units-spn-cent': 'pur sentu – %',
     'option-decimal-units-spn-thousand': 'pur milyar – ‰',
-    'option-decimal-units-spn-ten-thousand': 'pur miríadi – ‱',
     'option-decimal-units-spn-pcm': 'partis pur sêyn miw – pcm',
     'option-decimal-units-spn-ppm': 'partis pur milyawn – ppm',
 

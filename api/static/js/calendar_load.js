@@ -20,7 +20,7 @@ function calendar_load() {
             localStorage.setItem('sezimal-calendar-displayed', 'SYM');
             localStorage.removeItem('sezimal-calendar-iso-date-decimal');
         } else {
-            localStorage.setItem('sezimal-calendar-displayed', 'SYM');
+            localStorage.setItem('sezimal-calendar-displayed', 'DCC');
         };
     };
     document.getElementById('calendar_displayed_select').value = localStorage.getItem('sezimal-calendar-displayed');
@@ -33,7 +33,7 @@ function calendar_load() {
         locale = navigator.languages && navigator.languages.length
         ? navigator.languages[0]
         : navigator.language;
-        locale = locale.replace('-', '_').toLowerCase();
+        locale = 'bz'; // locale.replace('-', '_').toLowerCase();
         localStorage.setItem('sezimal-calendar-locale', locale);
     };
     document.getElementById('calculator-sezimal-locale').value = locale;
@@ -51,7 +51,8 @@ function calendar_load() {
 
     var time_zone = localStorage.getItem('sezimal-calendar-time-zone');
     if ((time_zone === null) || (time_zone == 'null')) {
-        time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        // time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        time_zone = 'America/Sao_Paulo';
         localStorage.setItem('sezimal-calendar-time-zone', time_zone);
     };
     document.getElementById('time_zone_select').value = time_zone;
@@ -108,7 +109,8 @@ function calendar_load() {
     *  First run holidays calendar definition
     */
     if (localStorage.getItem('sezimal-calendar-show-holiday') === null) {
-        localStorage.setItem('sezimal-calendar-show-holiday', 'ISO_SEZ_SYM');
+        // localStorage.setItem('sezimal-calendar-show-holiday', 'ISO_SEZ_SYM');
+        localStorage.setItem('sezimal-calendar-show-holiday', 'ISO');
     };
     document.getElementById('show_holiday_select').value = localStorage.getItem('sezimal-calendar-show-holiday');
 
@@ -129,7 +131,8 @@ function calendar_load() {
     // );
 
     if (localStorage.getItem('sezimal-calendar-show-holiday-spiritist') === null) {
-        localStorage.setItem('sezimal-calendar-show-holiday-spiritist', false);
+        // localStorage.setItem('sezimal-calendar-show-holiday-spiritist', false);
+        localStorage.setItem('sezimal-calendar-show-holiday-spiritist', true);
     };
     document.getElementById('religious_calendar_input_spiritist').checked = (
         (localStorage.getItem('sezimal-calendar-show-holiday-spiritist') == true)
@@ -160,6 +163,9 @@ function calendar_load() {
         localStorage.setItem('sezimal-gps-latitude', Math.floor(position.coords.latitude * 10000) / 10000);
         localStorage.setItem('sezimal-gps-longitude', Math.floor(position.coords.longitude * 10000) / 10000);
     };
+
+    localStorage.setItem('sezimal-latitude', '-23.4516');
+    localStorage.setItem('sezimal-longitude', '-47.4456');
 
     document.getElementById('sezimal-latitude-input').value = localStorage.getItem('sezimal-latitude');
     document.getElementById('sezimal-longitude-input').value = localStorage.getItem('sezimal-longitude');

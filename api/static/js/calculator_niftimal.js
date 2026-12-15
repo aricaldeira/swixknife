@@ -31,7 +31,7 @@ function update_niftimal(calculation_refresh = true) {
         if ((sezimal_digits == 'true') || (sezimal_digits == true)) {
             document.getElementById('toggle_niftimal').innerHTML = `[ ${nif_translation} 󱸣 ]`;
         } else {
-            document.getElementById('toggle_niftimal').innerHTML = `[ ${nif_translation} 5̆ ]`;
+            document.getElementById('toggle_niftimal').innerHTML = `[ ${nif_translation} 󱻳 ]`;
         };
         document.getElementById('niftimal_display').hidden = false;
     } else if (niftimal_type == 'z') {

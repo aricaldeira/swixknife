@@ -12,10 +12,10 @@
     text-rendering: optimizeLegibility;
     font-variant-ligatures: common-ligatures;
 
-    font-family: 'Sezimal QP', 'Iotacism #43 Linked Shavian' !important;
+    font-family: 'Likhama', 'Iosevka Sezimal QP', 'Iotacism #43 Linked Shavian' !important;
 /*     font-family: "Andika", "Iosevka Sezimal Extended"; */
-    --font-family-sans-serif: 'Sezimal QP', 'Iotacism #43 Linked Shavian', monospace;
-    --font-family-monospace: 'Sezimal QP', 'Iotacism #43 Linked Shavian', monospace;
+    --font-family-sans-serif: 'Likhama', 'Iosevka Sezimal QP', 'Iotacism #43 Linked Shavian', monospace;
+    --font-family-monospace: 'Iosevka Sezimal QP', 'Iotacism #43 Linked Shavian', monospace;
 }
 html, body {
     height: 100%;
@@ -29,7 +29,7 @@ html, body {
     margin: auto;
 }
 .buttons {
-    position: absolute;
+/*     position: absolute; */
     bottom: 0px;
     display: flex;
     justify-content: center;
@@ -49,7 +49,7 @@ td {
     margin: 0;
 }
 button {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
     font-size: 30pt;
     font-weight: normal;
 /*     font-style: italic; */
@@ -73,7 +73,7 @@ button {
     }
 }
 .button-base {
-    font-size: 26pt;
+/*     font-size: 26pt; */
     background-color: #3F51B5;
     color: #E8EAF6;
 
@@ -94,6 +94,7 @@ button {
     }
 }
 .button-back {
+    font-family: 'Iosevka Sezimal';
     background-color: #FF5722;
     color: #FBE9E7;
 
@@ -106,7 +107,7 @@ button {
 .button-function {
     background-color: #00BCD4;
     color: #E0F7FA;
-    font-size: 16pt;
+    font-size: 1.2rem;
 
     &:hover {
         background-color: #B2EBF2;
@@ -125,12 +126,12 @@ button {
     }
 }
 .constant {
-    font-family: 'Libertinus Serif', 'Libertinus Math', 'Sezimal QP';
+    font-family: 'Libertinus Math Sezimal', 'Iosevka Sezimal QP';
     font-size: 1em;
 /*     font-weight: bold; */
 }
 .button-constant {
-    font-family: 'Libertinus Serif', 'Libertinus Math', 'Sezimal QP';
+    font-family: 'Libertinus Math Sezimal', 'Iosevka Sezimal QP';
     font-size: 2em;
 /*     font-weight: bold; */
     background-color: #8BC34A;
@@ -153,6 +154,7 @@ button {
     }
 }
 .button-math {
+    font-family: 'Iosevka Sezimal';
     background-color: #2196F3;
     color: #E3F2FD;
     font-weight: bold;
@@ -181,6 +183,7 @@ button {
     color: #F5F5F5;
 }
 .display {
+/*     font-family: 'Iosevka Sezimal QP'; */
     font-size: 42pt;
     font-weight: bold;
 /*     font-style: italic; */
@@ -195,7 +198,7 @@ button {
     text-shadow: 2px 2px 5px #9E9E9E;
     word-wrap: break-word;
 /*     padding-top: 20px; */
-    font-variant-numeric: diagonal-fractions;
+/*     font-variant-numeric: diagonal-fractions; */
 }
 .spellout {
     font-size: 10pt;
@@ -218,17 +221,16 @@ button {
     color: #FAFAFA;
     text-shadow: 1px 1px 2px #9E9E9E;
     word-wrap: break-word;
-    font-variant-numeric: diagonal-fractions;
+/*     font-variant-numeric: diagonal-fractions; */
 }
 .niftimal_display {
-    font-family: 'Sezimal QP Light';
     font-size: 18pt;
     font-weight: normal;
     font-style: normal;
     text-align: right;
     align-content: start;
     word-wrap: break-word;
-    font-variant-numeric: diagonal-fractions;
+/*     font-variant-numeric: diagonal-fractions; */
     padding-top: 6px;
     text-shadow: unset;
 }
@@ -256,19 +258,19 @@ label {
     font-size: 12pt;
 }
 select {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
     font-size: 12pt;
     height: 2.5em;
     text-align: center;
 }
 select > option {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
 }
 option {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
 }
 option:before {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
 }
 
 .grouping-explanation {
@@ -292,7 +294,7 @@ td.units {
     word-wrap: break-word;
 }
 .configuration-left {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
     font-weight: normal;
     font-size: 12pt;
     mix-blend-mode: luminosity;
@@ -303,7 +305,7 @@ td.units {
     text-overflow: ellipsis;*/
 }
 .configuration-right {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
     font-weight: normal;
     font-size: 12pt;
     mix-blend-mode: luminosity;
@@ -315,7 +317,7 @@ td.units {
     border-bottom: 2px double #607D8B;
 }
 .configuration-center {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
     font-weight: normal;
     font-size: 14pt;
     mix-blend-mode: luminosity;
@@ -366,7 +368,7 @@ a {
 /*     font-variant-numeric: diagonal-fractions; */
 }
 math {
-    font-family: 'Sezimal QP';
+    font-family: 'Likhama';
 }
 mn {
     margin: 6px;
@@ -390,7 +392,7 @@ mn {
     }
 }
 .mono-text {
-    font-family: 'Sezimal Mono', monospace;
+    font-family: 'Iosevka Sezimal', monospace;
 }
 .center {
     text-align: center;

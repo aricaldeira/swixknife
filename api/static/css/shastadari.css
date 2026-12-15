@@ -10,17 +10,9 @@
     text-rendering: optimizeLegibility;
     font-variant-ligatures: common-ligatures;
 
-    font-family: 'Andika', 'Sezimal QP', 'Sezimal Symbols', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
-    --font-family-sans-serif: 'Andika', 'Sezimal QP', 'Sezimal Symbols', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif;
-    --font-family-monospace: 'Sezimal Mono', 'Sezimal Symbols', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono', monospace;
-
-    -webkit-font-feature-settings: "cv31", "cv35", "cv39", "cv75", "cv70" 0, "cv01" 0, "cv04" 1, "cv06" 0, "cv07" 1;
-    -moz-font-feature-settings: "cv31", "cv35", "cv39", "cv75", "cv70" 0, "cv01" 0, "cv04" 1, "cv06" 0, "cv07" 1;
-    -ms-font-feature-settings: "cv31", "cv35", "cv39", "cv75", "cv70" 0, "cv01" 0, "cv04" 1, "cv06" 0, "cv07" 1;
-    font-feature-settings: "cv31", "cv35", "cv39", "cv75", "cv70" 0, "cv01" 0, "cv04" 1, "cv06" 0, "cv07" 1;
-
-/*     font-feature-settings: "dlig", "tnum", "ss03", "cv06", "cv08", "cv05"; */
-
+    font-family: 'Likhama', 'Iosevka Sezimal QP', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
+    --font-family-sans-serif: 'Likhama', 'Iosevka Sezimal QP', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif;
+    --font-family-monospace: 'Iosevka Sezimal', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono Sezimal', monospace;
 }
 html, body {
     margin: 0;
@@ -74,7 +66,7 @@ input {
 }
 
 .buttons {
-    position: absolute;
+/*     position: absolute; */
     bottom: 0px;
     display: flex;
     justify-content: center;
@@ -114,19 +106,19 @@ label {
     font-size: 12pt;
 }
 select {
-    font-family: 'Andika', 'Sezimal QP Light';
+    font-family: 'Likhama', 'Iosevka Sezimal QP Light';
     font-size: 12pt;
     height: 2.5em;
     text-align: center;
 }
 select > option {
-    font-family: 'Andika', 'Sezimal QP Light';
+    font-family: 'Likhama', 'Iosevka Sezimal QP Light';
 }
 option {
-    font-family: 'Andika', 'Sezimal QP Light';
+    font-family: 'Likhama', 'Iosevka Sezimal QP Light';
 }
 option:before {
-    font-family: 'Andika', 'Sezimal QP Light';
+    font-family: 'Likhama', 'Iosevka Sezimal QP Light';
 }
 
 .units {
@@ -188,7 +180,7 @@ a.devanagari {
 /*     font-variant-numeric: diagonal-fractions; */
 }
 math {
-    font-family: 'Andika', 'Sezimal QP Light', 'Noto Sans';
+    font-family: 'Likhama', 'Iosevka Sezimal QP Light', 'Noto Sans Sezimal';
 }
 mn {
     margin: 6px;
@@ -243,7 +235,7 @@ mn {
 
 }
 .mono-text {
-    font-family: 'Sezimal Mono', 'Sezimal Symbols', 'Noto Sans Mono', monospace;
+    font-family: 'Iosevka Sezimal', 'Noto Sans Mono Sezimal', monospace;
     -webkit-font-feature-settings: normal;
     -moz-font-feature-settings: normal;
     -ms-font-feature-settings: normal;
@@ -303,7 +295,7 @@ mn {
 }
 
 .dimension {
-    font-family: 'Noto Sans', 'Noto Sans Math', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Color Emoji', sans-serif;
+    font-family: 'Noto Sans Sezimal', 'Noto Sans Math', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Color Emoji', sans-serif;
     font-weight: normal;
     font-feature-settings: 'ss04';
     -moz-font-feature-settings: 'ss04=1';
@@ -313,7 +305,7 @@ mn {
 }
 
 .mono-text {
-    font-family: 'Sezimal Mono', 'Noto Sans Mono', monospace;
+    font-family: 'Iosevka Sezimal', 'Noto Sans Mono Sezimal', monospace;
     -webkit-font-feature-settings: normal;
     -moz-font-feature-settings: normal;
     -ms-font-feature-settings: normal;
@@ -334,8 +326,8 @@ mn {
 }
 
 .constant {
-/*     font-family: 'Sezimal QP Light' !important; */
-    font-family: 'Libertinus Serif', 'Libertinus Math', 'Sezimal QP Light' !important;
+/*     font-family: 'Iosevka Sezimal QP Light' !important; */
+    font-family: 'Libertinus Serif Sezimal', 'Libertinus Math Sezimal', 'Iosevka Sezimal QP Light' !important;
     font-size: 1.2rem;
 }
 
@@ -844,12 +836,12 @@ input[type=number] {
 
 .unit-input {
     width: 9rem;
-    font-family: 'Sezimal Mono', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono', monospace;
+    font-family: 'Iosevka Sezimal', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono Sezimal', monospace;
     text-align: right;
 }
 .unit-input-small {
     width: 5rem;
-    font-family: 'Sezimal Mono', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono', monospace;
+    font-family: 'Iosevka Sezimal', 'Noto Sans Symbols', 'Noto Sans Symbols2', 'Noto Sans Mono Sezimal', monospace;
     text-align: right;
 }
 
@@ -864,15 +856,15 @@ input[type=number] {
 }
 
 svg {
-    font-family: 'Andika', 'Sezimal QP', 'Sezimal Symbols', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
+    font-family: 'Likhama', 'Iosevka Sezimal QP', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
 }
 
 text {
-    font-family: 'Andika', 'Sezimal QP', 'Sezimal Symbols', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
+    font-family: 'Likhama', 'Iosevka Sezimal QP', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
 }
 
 textPath {
-    font-family: 'Andika', 'Sezimal QP', 'Sezimal Symbols', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
+    font-family: 'Likhama', 'Iosevka Sezimal QP', 'Noto Sans Hebrew', 'Noto Sans Arabic UI', 'Noto Sans Devanagari UI', 'Noto Sans Bengali UI', 'Inter Alia', 'Noto Sans Shavian', 'Noto Sans Symbols', 'Noto Sans Symbols2', sans-serif !important;
 }
 
 .watchface {
