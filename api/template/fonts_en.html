@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title id="title">Sezimal Fonts</title>
+        <meta name="description" content="Sezimal Fonts" />
+        <meta name="author" content="Ari Caldeira" />
+
+        <link rel="preconnect" href="https://midia.tauga.online" crossorigin="anonymous"/>
+        <link rel="icon" type="image/svg+xml" href="https://midia.tauga.online/img/sezimal/shastadari-logo-white-on-red.svg" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/likhama/likhama-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/likhama.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/janatanam/janatanam-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/janatanam.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/janatanam-pustakam/janatanam-pustakam-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/janatanam-pustakam.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/noto-sans-sezimal/noto-sans-sezimal-roman.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/noto-sans-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/iosevka-sezimal/iosevka-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/iosevka-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/iosevka-sezimal-qp/iosevka-sezimal-qp-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/iosevka-sezimal-qp.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-sans-sezimal/libertinus-sans-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-sans-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-serif-sezimal/libertinus-serif-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-serif-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="preload" href="https://midia.tauga.online/fonts/libertinus-math-sezimal/libertinus-math-sezimal-regular.latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+        <link rel="stylesheet" href="https://midia.tauga.online/fonts/libertinus-math-sezimal.css" crossorigin="anonymous" />
+
+        <link rel="stylesheet" type="text/css" href="https://midia.tauga.online/fonts/noto/font-noto-devanagari.css" />
+
+<style>
+body {
+    background-color: #000;
+    color: #ccc;
+    font-size: 20px;
+    line-height: 1.25;
+    font-family: sans-serif;
+}
+table {
+    width: 100%;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: center;
+}
+th {
+    font-weight: bold;
+}
+.plain {
+    font-feature-settings: normal;
+}
+.mono {
+    font-family: monospace;
+}
+.obs {
+    font-style: italic;
+    font-weight: normal;
+    font-size: 0.7rem;
+}
+</style>
+    </head>
+    <body>
+<div id="controls">
+    <label>Radix separator
+        <select id="radix">
+            <option value="per6">period (per6)</option>
+            <option value="com6">comma (com6)</option>
+        </select>
+    </label>
+    <label>Font
+        <select id="font">
+            <option value="Likhama">Likhama (Andika)</option>
+            <option value="Janatanam">Janatanam (Gentium)</option>
+            <option value="Iosevka Sezimal">Iosevka</option>
+            <option value="Libertinus Sans Sezimal">Libertinus Sans</option>
+            <option value="Libertinus Serif Sezimal">Libertinus Serif</option>
+            <option value="Libertinus Mono Sezimal">Libertinus Mono</option>
+            <option value="Noto Sans Sezimal">Noto Sans</option>
+            <option value="Noto Serif Sezimal">Noto Serif</option>
+            <option value="Noto Sans Mono Sezimal">Noto Sans Mono</option>
+        </select>
+    </label>
+    <label>Style
+        <select id="style">
+            <option value="normal">normal</option>
+            <option value="italic">italic</option>
+            <option value="bold">bold</option>
+            <option value="bold-italic">bold italic</option>
+        </select>
+    </label>
+</div>
+
+<div id="sample" style="font-family: Likhama; font-size: 20px; font-weight: normal; font-style: normal;">
+    <h1 id="font-name">Likhama (Andika Sezimal)</h1>
+    <p><a href="https://sezimal.tauga.online/media/fonts/zip" target="_blank">Download</a></p>
+    <table id="per6" hidden>
+        <tbody>
+            <tr>
+                <th>&nbsp;</th>
+                <th>&nbsp;</th>
+                <th>digits six<br/><i class="obs">base six has its proper digits</i><br/>dig6</th>
+                <th>nif six<br/><i class="obs">stacked with diacritics</i><br/>nif6</th>
+                <th>nif + digits<br/><br/>nif6&amp;dig6</th>
+                <th>nif alpha</br><i class="obs">nif using letters</i><br/>nifa</th>
+            </tr>
+            <tr>
+                <td>
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td>&nbsp;</td>
+                <td style="font-feature-settings: 'dig6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td style="font-feature-settings: 'nif6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55</td>
+                <td style="font-feature-settings: 'nif6', 'dig6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td style="font-feature-settings: 'nifa';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6">&nbsp;</td>
+            </tr>
+            <tr>
+                <th>&nbsp;</th>
+                <th>per6</th>
+                <th>per6 dig6</th>
+                <th>per6 nif6</th>
+                <th>per6 nif6 dig6</th>
+                <th>per6 nifa</th>
+            </tr>
+            <tr>
+                <td>
+                    <span class="mono">[U+002c]</span> 123,543,210.012,345,321<br/>
+                    <span class="mono">[U+005f]</span> 123_543_210.012_345_321<br/>
+                    <span class="mono">[U+00a0]</span> 123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    <span class="mono">[U+202f]</span> 123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    <span class="mono">    </span> 123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111... = 0..1<br/>
+                    3⁄14 = 0.1444... = 0.1..4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+                <td style="font-feature-settings: 'per6';">
+                    123,543,210.012,345,321<br/>
+                    123_543_210.012_345_321<br/>
+                    123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111... = 0..1<br/>
+                    3⁄14 = 0.1444... = 0.1..4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'per6';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+                <td style="font-feature-settings: 'per6', 'dig6';">
+                    123,543,210.012,345,321<br/>
+                    123_543_210.012_345_321<br/>
+                    123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111... = 0..1<br/>
+                    3⁄14 = 0.1444... = 0.1..4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'per6', 'dig6';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+                <td style="font-feature-settings: 'per6', 'nif6';">
+                    123,543,210.012,345,321<br/>
+                    123_543_210.012_345_321<br/>
+                    123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111111... = 0..11<br/>
+                    3⁄14 = 0.14444444... = 0.14..44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'per6', 'nif6';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+                <td style="font-feature-settings: 'per6', 'nif6', 'dig6';">
+                    123,543,210.012,345,321<br/>
+                    123_543_210.012_345_321<br/>
+                    123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111111... = 0..11<br/>
+                    3⁄14 = 0.14444444... = 0.14..44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span>
+                    <br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'per6', 'nif6', 'dig6';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+                <td style="font-feature-settings: 'per6', 'nifa';">
+                    123,543,210.012,345,321<br/>
+                    123_543_210.012_345_321<br/>
+                    123&nbsp;543&nbsp;210.012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210.012&#x202f;345&#x202f;321<br/>
+                    123,543,210.012345321<br/>
+                    <br/>
+                    1⁄5 = 0.111111... = 0..11<br/>
+                    3⁄14 = 0.14444444... = 0.14..44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19.29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'per6', 'nifa';">123,450/123,450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123,450⁄123,450
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <table id="com6" hidden>
+        <tbody>
+            <tr>
+                <th>&nbsp;</th>
+                <th>&nbsp;</th>
+                <th>dig6</th>
+                <th>nif6</th>
+                <th>nif6 dig6</th>
+                <th>nifa</th>
+            </tr>
+            <tr>
+                <td>
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td>&nbsp;</td>
+                <td style="font-feature-settings: 'dig6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td style="font-feature-settings: 'nif6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td style="font-feature-settings: 'nif6', 'dig6';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+                <td style="font-feature-settings: 'nifa';">
+                    123450<br/>
+                    00 01 02 03 04 05<br/>
+                    10 11 12 13 14 15<br/>
+                    20 21 22 23 24 25<br/>
+                    30 31 32 33 34 35<br/>
+                    40 41 42 43 44 45<br/>
+                    50 51 52 53 54 55
+                </td>
+            </tr>
+            <tr>
+                <td colspan="6">&nbsp;</td>
+            </tr>
+            <tr>
+                <th>&nbsp;</th>
+                <th>com6</th>
+                <th>com6 dig6</th>
+                <th>com6 nif6</th>
+                <th>com6 nif6 dig6</th>
+                <th>com6 nifa</th>
+            </tr>
+            <tr>
+                <td>
+                    <span class="mono">[U+002e]</span> 123.543.210,012.345.321<br/>
+                    <span class="mono">[U+005f]</span> 123_543_210,012_345 321<br/>
+                    <span class="mono">[U+00a0]</span> 123.543.210,012&nbsp;345&nbsp;321<br/>
+                    <span class="mono">[U+202f]</span> 123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    <span class="mono">    </span> 123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111... = 0,,1<br/>
+                    3⁄14 = 0,1444... = 0,1,,4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                </td>
+                <td style="font-feature-settings: 'com6';">
+                    123.543.210,012.345.321<br/>
+                    123_543_210,012_345_321<br/>
+                    123.543.210,012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111... = 0,,1<br/>
+                    3⁄14 = 0,1444... = 0,1,,4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'com6';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                </td>
+                <td style="font-feature-settings: 'com6', 'dig6';">
+                    123.543.210,012.345.321<br/>
+                    123_543_210,012_345_321<br/>
+                    123.543.210,012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111... = 0,,1<br/>
+                    3⁄14 = 0,1444... = 0,1,,4<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'com6', 'dig6';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                </td>
+                <td style="font-feature-settings: 'com6', 'nif6';">
+                    123.543.210,012.345.321<br/>
+                    123_543_210,012_345_321<br/>
+                    123.543.210,012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111111... = 0,,11<br/>
+                    3⁄14 = 0,14444444... = 0,14,,44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'com6', 'nif6';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                </td>
+                <td style="font-feature-settings: 'com6', 'nif6', 'dig6';">
+                    123.543.210,012.345.321<br/>
+                    123_543_210,012_345_321<br/>
+                    123.543.210,012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111111... = 0,,11<br/>
+                    3⁄14 = 0,14444444... = 0,14,,44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'com6', 'nif6', 'dig6';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                    </td>
+                    <td style="font-feature-settings: 'com6', 'nifa';">
+                    123.543.210,012.345.321<br/>
+                    123_543_210,012_345_321<br/>
+                    123.543.210,012&nbsp;345&nbsp;321<br/>
+                    123&#x202f;543&#x202f;210,012&#x202f;345&#x202f;321<br/>
+                    123.543.210,012345321<br/>
+                    <br/>
+                    1⁄5 = 0,111111... = 0,,11<br/>
+                    3⁄14 = 0,14444444... = 0,14,,44<br/>
+                    <br/>
+                    12:34:50<br/>
+                    <br/>
+                    [$ € £ ¥...] <span class="plain">19,29₁₀</span><br/>
+                    [$ € £ ¥...] 31;045₆<br/>
+                    <br/>
+                    <b>frac</b> <span class="frac" style="font-feature-settings: 'frac', 'com6', 'nifa';">123.450/123.450</span><br/>
+                    <br/>
+                    <span class="plain"><b>U+2044</b></span> 123.450⁄123.450
+                </td>
+            </tr>
+        </tbody>
+    </table>
+    <h2>Other symbols</h2>
+    <p>Those work with both per6 and com6</p>
+    <table id="symbols" style="width: auto;">
+        <tbody>
+            <tr>
+                <th></th>
+                <th>per6 / com6</th>
+                <th></th>
+                <th>per6 / com6</th>
+                <th></th>
+                <th>per6 / com6</th>
+            </tr>
+            <tr>
+                <td>per six 10: p/s</td>
+                <td style="font-feature-settings: 'per6';">p/s</td>
+                <td>per nif 10²: p/n</td>
+                <td style="font-feature-settings: 'per6';">p/n</td>
+                <td>per arda 10³: p/a</td>
+                <td style="font-feature-settings: 'per6';">p/a</td>
+            </tr>
+            <tr>
+                <td>Argam symbol nif: s/n</td>
+                <td style="font-feature-settings: 'per6';">s/n</td>
+                <td>Symbol sezimal money: s/m</td>
+                <td style="font-feature-settings: 'per6';">s/m</td>
+                <td></td>
+                <td style="font-feature-settings: 'per6';"></td>
+            </tr>
+            <tr>
+                <th colspan="6"><br/><br/>DCC Day Count Calendar<br/><br/></th>
+            </tr>
+            <tr>
+                <td>
+                    Month–Zero Pisces: m/00<br/>
+                    <i class="obs">14~20 March ~ 18~24 April</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/00</td>
+                <td>Week–Zero Soul: w/0</td>
+                <td style="font-feature-settings: 'per6';">w/0</td>
+                <td>Day–Zero Sol: d/0</td>
+                <td style="font-feature-settings: 'per6';">d/0</td>
+            </tr>
+            <tr>
+                <td>Month–One Cetus: m/01<br/>
+                    <i class="obs">19~25 April ~ 24~30 May</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/01</td>
+                <td>Week–One Fire: w/1</td>
+                <td style="font-feature-settings: 'per6';">w/1</td>
+                <td>Day–One Venus: d/1</td>
+                <td style="font-feature-settings: 'per6';">d/1</td>
+            </tr>
+            <tr>
+                <td>Month–Two Eridanus: m/02<br/>
+                    <i class="obs">25~31 May ~ 29 June~5 July</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/02</td>
+                <td>Week–Two Air: w/2</td>
+                <td style="font-feature-settings: 'per6';">w/2</td>
+                <td>Day–Two Mars: d/2</td>
+                <td style="font-feature-settings: 'per6';">d/2</td>
+            </tr>
+            <tr>
+                <td>Month–Three Monoceros: m/03<br/>
+                    <i class="obs">30 June~6 July ~ 4~10 August</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/03</td>
+                <td>Week–Three Water: w/3</td>
+                <td style="font-feature-settings: 'per6';">w/3</td>
+                <td>Day–Three Jupiter: d/3</td>
+                <td style="font-feature-settings: 'per6';">d/3</td>
+            </tr>
+            <tr>
+                <td>Month–Four Hydra: m/04<br/>
+                    <i class="obs">5~11 August ~ 9~15 September</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/04</td>
+                <td>Week–Four Earth: w/4</td>
+                <td style="font-feature-settings: 'per6';">w/4</td>
+                <td>Day–Four Saturn: d/4</td>
+                <td style="font-feature-settings: 'per6';">d/4</td>
+            </tr>
+            <tr>
+                <td>Month–Five Leo: m/05<br/>
+                    <i class="obs">10~16 September ~ 15~21 October</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/05</td>
+                <td>Week–Five Body: w/5</td>
+                <td style="font-feature-settings: 'per6';">w/5</td>
+                <td>Day–Five Luna: d/5</td>
+                <td style="font-feature-settings: 'per6';">d/5</td>
+            </tr>
+            <tr>
+                <td>Month–Six Virgo: m/10<br/>
+                    <i class="obs">16~22 October ~ 20~26 November</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/10</td>
+                <td colspan="4" rowspan="5">
+                </td>
+            </tr>
+            <tr>
+                <td>Month–Six–One Serpens: m/11<br/>
+                    <i class="obs">21~27 November ~ 26 December~1 January</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/11</td>
+            </tr>
+            <tr>
+                <td>Month–Six–Two Aquila: m/12<br/>
+                    <i class="obs">27 December~2 January ~ 31 January~6 February</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/12</td>
+            </tr>
+            <tr>
+                <td>Month–Six–Three Aquarius: m/13<br/>
+                    <i class="obs">1~7 February ~ 8~14 March</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/13</td>
+            </tr>
+            <tr>
+                <td>Month–Six–Four Sextans: m/14<br/>
+                    <i class="obs">10~14 March ~ 15~19 March</i>
+                </td>
+                <td style="font-feature-settings: 'per6';">m/14</td>
+            </tr>
+        </tbody>
+    </table>
+    <br/>
+    <br/>
+    <table style="width: auto;">
+        <tr>
+            <td style="font-feature-settings: 'per6';" colspan="7">
+                m/00  m/01  m/02  m/03  m/04  m/05  m/10  m/11  m/12  m/13
+            </td>
+            <td rowspan="11">        </td>
+            <td rowspan="11" style="font-feature-settings: 'per6';" >
+                DCC+214–11–35<br/>
+                <span class="obs">ISO+2026–12–16</span><br/>
+                <br/>
+                <i>214 years and 1,135 days</i><br/>
+                <span class="obs">two nif six–four years and arda nif thirsy–five days</span><br/>
+                <i>214 years, 113 weeks and 5 days</i><br/>
+                <span class="obs">two nif six–four years, nif six–three weeks and five days</span><br/>
+                <i>214 years, 11 months, 3 weeks and 5 days</i><br/>
+                <span class="obs">two nif six–four years, six–one months, three weeks and five days</span><br/>
+                <i>214 years, 11 months and 35 days</i><br/>
+                <span class="obs">two nif six–four years, six–one months and thirsy–five days</span><br/>
+                <i>On the year 214, Serpens, Earth, Luna</i><br/>
+                <i>214 m/11w/3d/5</i><br/>
+            </td>
+        </tr>
+        <tr>
+            <td></td>
+            <td style="font-feature-settings: 'per6';">d/0</td>
+            <td style="font-feature-settings: 'per6';">d/1</td>
+            <td style="font-feature-settings: 'per6';">d/2</td>
+            <td style="font-feature-settings: 'per6';">d/3</td>
+            <td style="font-feature-settings: 'per6';">d/4</td>
+            <td style="font-feature-settings: 'per6';">d/5</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/0</td>
+            <td>0</td>
+            <td>1</td>
+            <td>2</td>
+            <td>3</td>
+            <td>4</td>
+            <td>5</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/1</td>
+            <td>10</td>
+            <td>11</td>
+            <td>12</td>
+            <td>13</td>
+            <td>14</td>
+            <td>15</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/2</td>
+            <td>20</td>
+            <td>21</td>
+            <td>22</td>
+            <td>23</td>
+            <td>24</td>
+            <td>25</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/3</td>
+            <td>30</td>
+            <td>31</td>
+            <td>32</td>
+            <td>33</td>
+            <td>34</td>
+            <td>35</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/4</td>
+            <td>40</td>
+            <td>41</td>
+            <td>42</td>
+            <td>43</td>
+            <td>44</td>
+            <td>45</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/5</td>
+            <td>50</td>
+            <td>51</td>
+            <td>52</td>
+            <td>53</td>
+            <td>54</td>
+            <td>55</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';" colspan="7">
+                m/14
+            </td>
+        </tr>
+        <tr>
+            <td></td>
+            <td style="font-feature-settings: 'per6';">d/0</td>
+            <td style="font-feature-settings: 'per6';">d/1</td>
+            <td style="font-feature-settings: 'per6';">d/2</td>
+            <td style="font-feature-settings: 'per6';">d/3</td>
+            <td style="font-feature-settings: 'per6';">d/4</td>
+            <td style="font-feature-settings: 'per6';">d/5</td>
+        </tr>
+        <tr>
+            <td style="font-feature-settings: 'per6';">w/0</td>
+            <td>0</td>
+            <td>1</td>
+            <td>2</td>
+            <td>3</td>
+            <td>4</td>
+            <td>5</td>
+        </tr>
+    </table>
+
+</div>
+<script>
+//
+// Size per font (Janatanam looks smaller at the same size)
+//
+const SIZE = {'Janatanam': '24px'};
+
+const STYLE = {
+    'normal': ['normal', 'normal'],
+    'italic': ['normal', 'italic'],
+    'bold': ['bold', 'normal'],
+    'bold-italic': ['bold', 'italic'],
+};
+
+function update() {
+    const radix = document.getElementById('radix').value;
+    const font = document.getElementById('font');
+    const style = STYLE[document.getElementById('style').value];
+
+    document.getElementById('per6').hidden = true;
+    document.getElementById('com6').hidden = true;
+    document.getElementById(radix).hidden = false;
+
+
+    const sample = document.getElementById('sample');
+    sample.style.fontFamily = `'${font.value}'`;
+    sample.style.fontSize = SIZE[font.value] || '20px';
+    sample.style.fontWeight = style[0];
+    sample.style.fontStyle = style[1];
+    document.getElementById('font-name').textContent = font.selectedOptions[0].textContent;
+}
+
+for (const id of ['radix', 'font', 'style']) {
+    document.getElementById(id).addEventListener('change', update);
+}
+update();
+</script>
+    </body>
+</html>

@@ -623,3 +623,10 @@ def sezimal_currency_bz_route() -> Response:
     main.log_access('/bz/xastadari/moèda')
     # return sezimal_render_template('currency_bz.html')
     return render_template('currency_bz.html')
+
+@sitemapper.include(lastmod='2026-12-22', changefreq='weekly', priority=0.8)
+@app.route('/en/shastadari/fonts')
+def sezimal_fonts_en() -> Response:
+    main.log_access('/en/shastadari/fonts')
+    # return sezimal_render_template('currency_bz.html')
+    return render_template('fonts_en.html')
