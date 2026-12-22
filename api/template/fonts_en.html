@@ -41,8 +41,6 @@
 
 <style>
 body {
-    background-color: #000;
-    color: #ccc;
     font-size: 20px;
     line-height: 1.25;
     font-family: sans-serif;
@@ -67,10 +65,24 @@ th {
     font-weight: normal;
     font-size: 0.7rem;
 }
+.explain {
+    font-style: italic;
+    font-weight: normal;
+    font-size: 1rem;
+}
+.black_on_white {
+    color: #000000;
+    background-color: #ffffff;
+}
+.white_on_black {
+    color: #eeeeee;
+    background-color: #000000;
+}
 </style>
     </head>
     <body>
 <div id="controls">
+    <p style="text-align: center;">
     <label>Radix separator
         <select id="radix">
             <option value="per6">period (per6)</option>
@@ -98,11 +110,26 @@ th {
             <option value="bold-italic">bold italic</option>
         </select>
     </label>
+    <label>Colour
+        <select id="colour">
+            <option value="black_on_white">black on white</option>
+            <option value="white_on_black">white on black</option>
+        </select>
+    </label>
+    </p>
 </div>
 
 <div id="sample" style="font-family: Likhama; font-size: 20px; font-weight: normal; font-style: normal;">
-    <h1 id="font-name">Likhama (Andika Sezimal)</h1>
-    <p><a href="https://sezimal.tauga.online/media/fonts/zip" target="_blank">Download</a></p>
+    <h1 id="font-name" style="text-align: center;">Likhama (Andika Sezimal)</h1>
+    <p style="text-align: center;"><a href="https://sezimal.tauga.online/media/fonts/zip" target="_blank">Download</a></p>
+    <p style="text-align: center;"></p>
+    <p class="explain" style="text-align: center;">This is a showcase of how the sezimal font features work; the goal is to make easier for others to adopt the <a href="https://sezimal.tauga.online/en/digits" target="_blank">sezimal digits and symbols</a>;<br/>
+    You type what’s on the leftmost column, and the font feature, or combination of features,<br/>
+    converts it to what you get on the columns to the right, even the six to nif base conversion;<br/>
+    As you can see, the features work fine on html pages;<br/>
+    I’ve tested them also with LibreOffice Writer (like Microsoft Word) and Calc (like Excel), and they work there also;<br/>
+    Now you can create your own material, web pages, documents etc. using the digits and/or punctuation as you like;
+    </p>
     <table id="per6" hidden>
         <tbody>
             <tr>
@@ -110,7 +137,7 @@ th {
                 <th>&nbsp;</th>
                 <th>digits six<br/><i class="obs">base six has its proper digits</i><br/>dig6</th>
                 <th>nif six<br/><i class="obs">stacked with diacritics</i><br/>nif6</th>
-                <th>nif + digits<br/><br/>nif6&amp;dig6</th>
+                <th>nif + digits<br/><br/>nif6 dig6</th>
                 <th>nif alpha</br><i class="obs">nif using letters</i><br/>nifa</th>
             </tr>
             <tr>
@@ -295,10 +322,10 @@ th {
             <tr>
                 <th>&nbsp;</th>
                 <th>&nbsp;</th>
-                <th>dig6</th>
-                <th>nif6</th>
-                <th>nif6 dig6</th>
-                <th>nifa</th>
+                <th>digits six<br/><i class="obs">base six has its proper digits</i><br/>dig6</th>
+                <th>nif six<br/><i class="obs">stacked with diacritics</i><br/>nif6</th>
+                <th>nif + digits<br/><br/>nif6 dig6</th>
+                <th>nif alpha</br><i class="obs">nif using letters</i><br/>nifa</th>
             </tr>
             <tr>
                 <td>
@@ -714,7 +741,11 @@ th {
             <td>5</td>
         </tr>
     </table>
-
+    <p style="text-align: center;">
+        Drop me a word :)&nbsp;―&nbsp;
+        <a href="https://discord.com/users/aricaldeira" target="_blank">on Discord</a>&nbsp;―&nbsp;
+        <a href="https://reddit.com/user/Necessary_Mud9018" target="_blank">on Reddit</a>
+    </p>
 </div>
 <script>
 //
@@ -732,22 +763,24 @@ const STYLE = {
 function update() {
     const radix = document.getElementById('radix').value;
     const font = document.getElementById('font');
-    const style = STYLE[document.getElementById('style').value];
+    const styles = STYLE[document.getElementById('style').value];
+    const colour = document.getElementById('colour').value;
 
     document.getElementById('per6').hidden = true;
     document.getElementById('com6').hidden = true;
     document.getElementById(radix).hidden = false;
 
-
     const sample = document.getElementById('sample');
     sample.style.fontFamily = `'${font.value}'`;
     sample.style.fontSize = SIZE[font.value] || '20px';
-    sample.style.fontWeight = style[0];
-    sample.style.fontStyle = style[1];
+    sample.style.fontWeight = styles[0];
+    sample.style.fontStyle = styles[1];
     document.getElementById('font-name').textContent = font.selectedOptions[0].textContent;
+    console.log('documento', document);
+    document.body.classList = [colour];
 }
 
-for (const id of ['radix', 'font', 'style']) {
+for (const id of ['radix', 'font', 'style', 'colour']) {
     document.getElementById(id).addEventListener('change', update);
 }
 update();
