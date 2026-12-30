@@ -39,7 +39,7 @@ class SezimalDateTime:
         year: str | int | float | Decimal | Sezimal | SezimalInteger | _datetime.date | _datetime.datetime | SezimalDate,
         month: str | int | float | Decimal | Sezimal | SezimalInteger = None,
         day: str | int | float | Decimal | Sezimal | SezimalInteger = None,
-        uta: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalTime = 0,
+        uta: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalTime = None,
         posha: str | int | float | Decimal | Sezimal | SezimalInteger = 0,
         agrima: str | int | float | Decimal | Sezimal | SezimalInteger = 0,
         anuga: str | int | float | Decimal | Sezimal | SezimalInteger = 0,
@@ -47,6 +47,29 @@ class SezimalDateTime:
         shaditiboda: str | int | float | Decimal | Sezimal | SezimalInteger = 0,
         time_zone: str | ZoneInfo = None,
         ) -> Self:
+        if isinstance(year, SezimalDateTime):
+            if uta is None and not (posha or agrima or anuga or boda or shaditiboda):
+                #
+                # The same moment, on the time zone asked for, if any
+                #
+                if time_zone and str(time_zone) != str(year.time_zone):
+                    return year.at_time_zone(time_zone)
+
+                self = object.__new__(cls)
+                self._date = year._date
+                self._time = year._time
+                self._iso_date_time = year._iso_date_time
+
+                return self
+
+            #
+            # Only the date, with the time informed
+            #
+            year = year.date
+
+        if uta is None:
+            uta = 0
+
         self = object.__new__(cls)
 
         if type(year) == SezimalDate:

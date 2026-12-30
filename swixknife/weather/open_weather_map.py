@@ -130,10 +130,7 @@ def get_weather_conditions(api_key: str, latitude: float = None, longitude: floa
 
 def fill_sezimal_weather(weather: SezimalWeather, conditions: dict):
     if 'dt' in conditions:
-        #
-        # From the text, because SezimalDateTime keeps only the date from another SezimalDateTime
-        #
-        weather._reference_date_time = SezimalDateTime(str(conditions['dt'])).at_time_zone(weather.time_zone)
+        weather._reference_date_time = SezimalDateTime(conditions['dt']).at_time_zone(weather.time_zone)
 
     if conditions.get('weather'):
         weather._emoji = _EMOJI.get(conditions['weather'][0]['id'], '')
@@ -179,7 +176,7 @@ def fill_sezimal_weather(weather: SezimalWeather, conditions: dict):
     if 'sys' in conditions:
         for name in ('sunrise', 'sunset'):
             if conditions['sys'].get(name):
-                date_time = SezimalDateTime(str(conditions['sys'][name])).at_time_zone(weather.time_zone)
+                date_time = SezimalDateTime(conditions['sys'][name]).at_time_zone(weather.time_zone)
                 setattr(weather, f'_{name}_date_time', date_time)
 
         #
