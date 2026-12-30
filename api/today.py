@@ -2014,23 +2014,36 @@ def api_weather_process():
     context['base'] = dados['base']
     context['format_token'] = (dados['format_token'] or '')
     context['mobile'] = dados['mobile']
-    context['weather'] = None
 
-    if 'latitude' in dados and 'longitude' in dados \
-        and dados['latitude'] and dados['longitude']:
+    try:
+        latitude = float(dados.get('latitude') or 0)
+        longitude = float(dados.get('longitude') or 0)
+    except ValueError:
+        latitude = longitude = 0
+
+    weather = None
+
+    if latitude and longitude:
         weather = SezimalWeather(
             locale,
             locale.DEFAULT_TIME_ZONE,
             use_last_reading=False,
         )
-        weather.get_openweathermap_conditions(
-            latitude=dados['latitude'],
-            longitude=dados['longitude'],
-        )
-        context['weather'] = weather
-        main.log_access(f"/weather/process/{dados['latitude']};{dados['longitude']}")
+
+        if not weather.get_openweathermap_conditions(latitude=latitude, longitude=longitude):
+            weather = None
+
+        main.log_access(f"/weather/process/{latitude};{longitude}")
     else:
         main.log_access(f"/weather/process")
+
+    #
+    # No weather to show
+    #
+    if not weather:
+        return jsonify({'view': '', 'decimal_weather': ''})
+
+    context['weather'] = weather
 
     if locale.DIGITS:
         context['format_token'] += '?'

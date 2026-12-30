@@ -68,9 +68,12 @@ def api_agòra(locale: str = None, time_zone: str = None, weather: bool = False)
         spellout = ''
 
     sw = SezimalWeather(locale, time_zone)
-    sw.get_openweathermap_conditions()
-    sezimal_temperature = locale.format_number(sw.temperature_sensation, 0, sezimal_digits=False) + '\u202f°S'
-    decimal_temperature = locale.format_decimal_number(sezimal_to_decimal_unit(sw.temperature_sensation, 'tap', '°C'), 1) + '\u202f°C'
+    sezimal_temperature = ''
+    decimal_temperature = ''
+
+    if sw.get_openweathermap_conditions():
+        sezimal_temperature = locale.format_number(sw.temperature_sensation, 0, sezimal_digits=False) + '\u202f°S'
+        decimal_temperature = locale.format_decimal_number(sezimal_to_decimal_unit(sw.temperature_sensation, 'tap', '°C'), 1) + '\u202f°C'
 
     return eval(f'f"""{text}"""')
 
