@@ -1382,6 +1382,23 @@ def _time_display(locale, colours, gray, today):
 
     display += '    </g>'
 
+    if locale.base == 20 or (locale.base == 14 and locale.show_based_time):
+        display += '    <g id="hand_dozenal" transform-origin="center">'
+        display += f'''        <circle id="hand_dozenal_base" style="fill:none;" cx="112" cy="112" r="{size * 2 / 3}" />\n'''
+
+        cx = 112 + (size * 2 / 3) * math.cos(zero_position / 360 * math.pi * 2)
+        cy = 112 + (size * 2 / 3) * math.sin(zero_position / 360 * math.pi * 2)
+        triangle = polygon(
+            x=cx,
+            y=cy,
+            radius=size / 10,
+            n=shape_vertices,
+            angle=hand_initial_angle,
+        )
+        display += f'''        <path id="hand_dozenal_pointer" style="fill:{dozenal_hand_colour};" d="{triangle}" />\n'''
+        # display += '''        <animateTransform id="animate_agrima_pointer" attributeType="xml" attributeName="transform" type="rotate" from="0" to="360" begin="0" dur="60606ms" repeatCount="indefinite" />\n'''
+        display += '</g>'
+
     display += '    <g id="hand_agrima" transform-origin="center">'
 
     cx = 112 + (size * 2 / 3) * math.cos(zero_position / 360 * math.pi * 2)
@@ -1408,23 +1425,6 @@ def _time_display(locale, colours, gray, today):
     display += f'''        <path id="hand_agrima_pointer" style="fill:{agrima_hand_colour};" d="{triangle}" />\n'''
     # display += '''        <animateTransform id="animate_agrima_pointer" attributeType="xml" attributeName="transform" type="rotate" from="0" to="360" begin="0" dur="60606ms" repeatCount="indefinite" />\n'''
     display += '    </g>'
-
-    if locale.base == 20 or (locale.base == 14 and locale.show_based_time):
-        display += '    <g id="hand_dozenal" transform-origin="center">'
-        display += f'''        <circle id="hand_dozenal_base" style="fill:none;" cx="112" cy="112" r="{size * 2 / 3}" />\n'''
-
-        cx = 112 + (size * 2 / 3) * math.cos(zero_position / 360 * math.pi * 2)
-        cy = 112 + (size * 2 / 3) * math.sin(zero_position / 360 * math.pi * 2)
-        triangle = polygon(
-            x=cx,
-            y=cy,
-            radius=size / 10,
-            n=shape_vertices,
-            angle=hand_initial_angle,
-        )
-        display += f'''        <path id="hand_dozenal_pointer" style="fill:{dozenal_hand_colour};" d="{triangle}" />\n'''
-        # display += '''        <animateTransform id="animate_agrima_pointer" attributeType="xml" attributeName="transform" type="rotate" from="0" to="360" begin="0" dur="60606ms" repeatCount="indefinite" />\n'''
-        display += '</g>'
 
     display += '</g>\n'
 
