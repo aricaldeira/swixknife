@@ -5,11 +5,22 @@
 #
 
 import math
+from math import gcd
 from itertools import product
 
 
+def divide_half_even(numerator: int, denominator: int) -> int:
+    quotient, rest = divmod(numerator, denominator)
+    rest *= 2
+
+    if rest > denominator or (rest == denominator and quotient % 2):
+        quotient += 1
+
+    return quotient
+
+
 class Radix:
-    __slots__ = 'base', 'digits', '_size', '_chunk', '_table'
+    __slots__ = 'base', 'digits', '_size', '_chunk', '_table', '_letters'
 
     def __init__(self, digits: str, size: int):
         self.base = len(digits)
@@ -17,6 +28,14 @@ class Radix:
         self._size = size
         self._chunk = self.base ** size
         self._table = tuple(map(''.join, product(digits, repeat=size)))
+
+        #
+        # Only letters are accepted by int() for the digits after 9
+        #
+        self._letters = None
+
+        if not digits.isascii():
+            self._letters = str.maketrans(digits[10:], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[:len(digits) - 10])
 
     def integer_to_digits(self, integer: int) -> str:
         chunk = self._chunk
@@ -36,6 +55,9 @@ class Radix:
         return ''.join(parts).lstrip('0')
 
     def digits_to_integer(self, digits: str) -> int:
+        if self._letters:
+            digits = digits.translate(self._letters)
+
         size = len(digits)
 
         #
@@ -47,6 +69,38 @@ class Radix:
         half = size // 2
 
         return self.digits_to_integer(digits[:-half]) * self.base ** half + self.digits_to_integer(digits[-half:])
+
+    def split_scaled(self, scaled: int, precision: int) -> tuple[str, str]:
+        #
+        # The integer and fractional digits of scaled / base ** precision
+        #
+        digits = self.integer_to_digits(scaled)
+
+        if not precision:
+            return digits, ''
+
+        digits = digits.zfill(precision + 1)
+
+        return digits[:-precision], digits[-precision:]
+
+    def reciprocal_places(self, scale: int, divisor: int) -> int | None:
+        #
+        # How many places scale / divisor needs to be exact,
+        # or None if it has recurring digits
+        #
+        divisor //= gcd(scale, divisor)
+
+        if divisor != 1 and pow(self.base, divisor.bit_length(), divisor) != 0:
+            return None
+
+        places = 0
+        power = 1
+
+        while power % divisor:
+            power *= self.base
+            places += 1
+
+        return places
 
     def decimal_fraction_to_digits(self, fraction: str, precision: int, snap: int = None) -> tuple[str, str]:
         #

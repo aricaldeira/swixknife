@@ -9,7 +9,6 @@ __all__ = (
 
 from decimal import Decimal, localcontext, getcontext
 from fractions import Fraction as DecimalFraction
-from math import gcd
 
 from typing import TypeVar
 import numbers as _numbers
@@ -30,7 +29,7 @@ from .base import validate_clean_sezimal, \
     sezimal_to_niftimal, niftimal_format, \
     dozenal_to_sezimal, \
     sezimal_context
-from .base._radix import SEZIMAL as _RADIX
+from .base._radix import SEZIMAL as _RADIX, divide_half_even as _divide_half_even
 
 
 getcontext().prec = sezimal_context.decimal_precision + 1
@@ -45,35 +44,6 @@ _RECIPROCAL_MAP = _sezimal_reciprocal_map.RECIPROCAL_MAP
 _FACTORIAL = _sezimal_maps.FACTORIAL
 _EXP = {}
 _LN = {}
-
-
-def _divide_half_even(numerator: int, denominator: int) -> int:
-    quotient, rest = divmod(numerator, denominator)
-    rest *= 2
-
-    if rest > denominator or (rest == denominator and quotient % 2):
-        quotient += 1
-
-    return quotient
-
-
-def _reciprocal_places(scale: int, divisor: int) -> int | None:
-    #
-    # How many sezimal places scale / divisor needs to be exact,
-    # or None if it has recurring digits
-    #
-    divisor //= gcd(scale, divisor)
-    places = 0
-    power = 1
-
-    if pow(6, divisor.bit_length(), divisor) != 0 and divisor != 1:
-        return None
-
-    while power % divisor:
-        power *= 6
-        places += 1
-
-    return places
 
 
 class Sezimal:
@@ -355,15 +325,9 @@ class Sezimal:
 
     @staticmethod
     def __from_scaled(scaled: int, precision: int) -> Self:
-        digits = _RADIX.integer_to_digits(abs(scaled))
-        sign = -1 if scaled < 0 else 1
+        integer, fraction = _RADIX.split_scaled(abs(scaled), precision)
 
-        if not precision:
-            return Sezimal.__from_parts(sign, digits, '')
-
-        digits = digits.zfill(precision + 1)
-
-        return Sezimal.__from_parts(sign, digits[:-precision], digits[-precision:])
+        return Sezimal.__from_parts(-1 if scaled < 0 else 1, integer, fraction)
 
     def __addition(self, other_number: Self, other_sign: int) -> Self:
         #
@@ -568,7 +532,7 @@ class Sezimal:
         # When the reciprocal is exact, there’s no need
         # to go up to the maximum precision
         #
-        places = _reciprocal_places(scale, divisor)
+        places = _RADIX.reciprocal_places(scale, divisor)
 
         if places is not None:
             precision = min(precision, self._precision + places)
@@ -616,7 +580,7 @@ class Sezimal:
 
             scale = 6 ** other_number._precision
             divisor = other_number.__scaled()
-            places = _reciprocal_places(scale, divisor)
+            places = _RADIX.reciprocal_places(scale, divisor)
 
             if places is not None:
                 reciprocal = other_number._sign * scale * 6 ** places // divisor
