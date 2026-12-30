@@ -187,11 +187,19 @@ def _decimal_fraction_to_sezimal(fraction: str | Decimal, sezimal_precision: int
 
     fraction = fraction[::-1]
 
-    if fraction in _HUNDRETHS_TO_SEZIMAL:
-        return '0', _HUNDRETHS_TO_SEZIMAL[fraction]
-
     if sezimal_precision is None:
         sezimal_precision = _decimal_exponent_to_sezimal(getcontext().prec)
+
+    if fraction in _HUNDRETHS_TO_SEZIMAL:
+        #
+        # The table uses the notation “fixed..recurring”,
+        # so the recurring digits have to be expanded up to the precision
+        #
+        fixed, recurring = _HUNDRETHS_TO_SEZIMAL[fraction].split('..')
+        repetitions = (sezimal_precision // len(recurring)) + 1
+        sezimal_fraction = (fixed + recurring * repetitions)[:sezimal_precision]
+
+        return '0', sezimal_fraction.rstrip('0') or '0'
 
     fraction = Decimal('0.' + fraction)
     sezimal_integer = '0'

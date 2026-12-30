@@ -10,7 +10,7 @@
 # http://individual.utoronto.ca/kalendis/symmetry.htm
 #
 
-__all__ = ('SezimalDateTime')
+__all__ = ('SezimalDateTime',)
 
 from typing import TypeVar
 
@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal
 
 from .date import SezimalDate
+from ..units import sezimal_to_decimal_unit
 from .time import SezimalTime
 from ..sezimal import Sezimal, SezimalInteger, SezimalFraction
 from ..localization import sezimal_locale, DEFAULT_LOCALE, SezimalLocale
@@ -78,19 +79,26 @@ class SezimalDateTime:
 
         elif type(year) == str:
             if VALID_DATE_TIME_STRING.match(year):
-                try:
-                    year, uta = year.strip().split(' ')
-                except:
-                    year, uta, time_zone = year.strip().split(' ')[0:3]
+                year, uta, *suffix = re.sub(r'^([^ T]+)T', r'\1 ', year.strip()).split(' ')
+
+                if suffix:
+                    #
+                    # A time zone name on the string has precedence;
+                    # an offset can’t identify a time zone, except for UTC
+                    #
+                    if suffix[0][:1] not in ('+', '-'):
+                        time_zone = suffix[0]
+                    elif not time_zone:
+                        time_zone = SezimalTime._time_zone_from_suffix(suffix[0])
 
                 date = SezimalDate(year)
                 time = SezimalTime(uta, time_zone=time_zone)
                 return cls.combine(date, time, time_zone)
 
             elif VALID_DATE_PARTIAL_TIME_STRING.match(year):
-                year, uta = year.strip().split(' ')
+                year, uta = re.sub(r'^([^ T]+)T', r'\1 ', year.strip()).split(' ')
                 date = SezimalDate(year)
-                time = SezimalTime(uta)
+                time = SezimalTime(uta, time_zone=time_zone)
                 return cls.combine(date, time, time_zone)
 
             elif VALID_DATE_STRING.match(year):
@@ -109,6 +117,13 @@ class SezimalDateTime:
             self._time = SezimalTime(uta=uta, posha=posha, agrima=agrima, anuga=anuga, boda=boda, shaditiboda=shaditiboda, day=0, time_zone=time_zone)
 
         if type(self._date.gregorian_date) == _datetime.date:
+            #
+            # The time zone offset has to be the one in effect on this date
+            #
+            self._time = self._time._with_base_gregorian_date(
+                _datetime.datetime.combine(self._date.gregorian_date, self._time.iso_time.replace(tzinfo=None))
+            )
+
             if time_zone:
                 self._iso_date_time = _datetime.datetime.combine(self._date.gregorian_date, self._time.iso_time, ZoneInfo(self.time_zone))
             else:
@@ -454,9 +469,15 @@ class SezimalDateTime:
 
     @property
     def timestamp(self) -> float:
-        timestamp = self._date.timestamp
-        timestamp += float(self._time.as_seconds)
-        return timestamp
+        #
+        # POSIX timestamps are always UTC; time zone offsets are whole seconds
+        #
+        offset = sezimal_to_decimal_unit(self._time._time_zone_offset, 'agm', 's').decimal
+
+        timestamp = Decimal(self._date.timestamp)
+        timestamp += self._time.as_seconds
+        timestamp -= round(offset)
+        return float(timestamp)
 
     @classmethod
     def from_timestamp(cls, timestamp: int | float | Decimal | Sezimal | SezimalInteger, time_zone: str | ZoneInfo = None) -> Self:
@@ -471,7 +492,8 @@ class SezimalDateTime:
         ordinal_date, agrimas = timestamp_to_ordinal_date_and_agrima(timestamp, time_zone)
 
         date = SezimalDate.from_ordinal_date(ordinal_date)
-        time = SezimalTime(agrima=agrimas, time_zone=time_zone, base_gregorian_date=date.gregorian_date)
+        base_date = _datetime.datetime.fromtimestamp(float(timestamp), ZoneInfo('UTC')).astimezone(ZoneInfo(time_zone))
+        time = SezimalTime(agrima=agrimas, time_zone=time_zone, base_gregorian_date=base_date.replace(tzinfo=None))
 
         return cls(year=date, uta=time, time_zone=time_zone)
 
@@ -503,10 +525,26 @@ class SezimalDateTime:
         if self.time.day:
             utc_agrimas -= Sezimal('1_000_000') * self.time.day
 
-        tz_offset, dst_offset = tz_agrimas_offset(time_zone)
+        #
+        # The offset has to be the one in effect at this moment on the new time zone
+        #
+        base_date = None
+
+        if type(self._iso_date_time) == _datetime.datetime:
+            try:
+                base_date = self._iso_date_time.astimezone(ZoneInfo(str(time_zone))).replace(tzinfo=None)
+            except OverflowError:
+                pass
+
+        tz_offset, dst_offset = tz_agrimas_offset(time_zone, base_date)
         tz_agrimas = utc_agrimas + tz_offset # + dst_offset
         tz_days = tz_agrimas / 1_000_000
-        return SezimalDateTime.from_days(days=tz_days, time_zone=time_zone)
+        res = SezimalDateTime.from_days(days=tz_days, time_zone=time_zone)
+
+        if base_date is not None and base_date.fold:
+            res = self.combine(res.date, res.time._with_base_gregorian_date(base_date), time_zone)
+
+        return res
 
     @classmethod
     def combine(cls, date: SezimalDate, time: SezimalTime, time_zone: str | ZoneInfo = None) -> Self:

@@ -23,7 +23,7 @@ from .gregorian_functions import gregorian_year_month_day_to_ordinal_date
 VALID_DATE_STRING = re.compile(r'^[+-−]?[0-5]{6}-[0-5]{2}-[0-5]{2}$|^[+-−]?[0-5]{3}_[0-5]{3}-[0-5]{2}-[0-5]{2}$|^[+-−]?[0-5]{2}_[0-5]{4}-[0-5]{2}-[0-5]{2}$')
 VALID_TIME_STRING = re.compile(r'^[0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$')
 VALID_PARTIAL_TIME_STRING = re.compile(r'^[0-5]{2}:[0-5]{2}$')
-VALID_DATE_TIME_STRING = re.compile(r'^[+-−]?[0-5]{6}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$|^[+-−]?[0-5]{3}_[0-5]{3}-[0-5]{2}-[0-5]{2} [0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$|^[+-−]?[0-5]{2}_[0-5]{4}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$')
+VALID_DATE_TIME_STRING = re.compile(r'^[+-−]?[0-5]{6}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$|^[+-−]?[0-5]{3}_[0-5]{3}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$|^[+-−]?[0-5]{2}_[0-5]{4}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}:[0-5]{2}(\.[0-5]{0,12})?( .*)?$')
 VALID_DATE_PARTIAL_TIME_STRING = re.compile(r'^[+-−]?[0-5]{6}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}$|^[+-−]?[0-5]{3}_[0-5]{3}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}$|^[+-−]?[0-5]{2}_[0-5]{4}-[0-5]{2}-[0-5]{2}[ T][0-5]{2}:[0-5]{2}$')
 
 #
@@ -378,7 +378,19 @@ def tz_agrimas_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: st
         time_zone = ZoneInfo(time_zone)
 
     if base_gregorian_date is not None:
-        dt_tz = _datetime.datetime.fromisoformat(f'{base_gregorian_date}T12:00:00').astimezone(time_zone)
+        #
+        # The base date is a wall clock date on the time zone itself;
+        # when there’s no time, assumes noon
+        #
+        if isinstance(base_gregorian_date, _datetime.datetime):
+            dt_tz = base_gregorian_date
+        else:
+            dt_tz = _datetime.datetime.fromisoformat(f'{base_gregorian_date}T12:00:00')
+
+        if dt_tz.tzinfo is None:
+            dt_tz = dt_tz.replace(tzinfo=time_zone)
+        else:
+            dt_tz = dt_tz.astimezone(time_zone)
     else:
         dt_tz = _datetime.datetime.now(time_zone)
 

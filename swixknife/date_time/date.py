@@ -10,7 +10,7 @@
 # http://individual.utoronto.ca/kalendis/symmetry.htm
 #
 
-__all__ = ('SezimalDate')
+__all__ = ('SezimalDate',)
 
 from typing import TypeVar
 
