@@ -21,7 +21,6 @@ SezimalDateTime = TypeVar('SezimalDateTime', bound='SezimalDateTime')
 import re
 import time as _time
 import datetime as _datetime
-from dateutils import relativedelta
 
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -835,7 +834,7 @@ class SezimalDate:
     def iso_total_weeks_in_year(self) -> int:
         first_day_of_year = SezimalDate.from_gregorian(self.gregorian_year, 1, 1)
 
-        if first_day_of_year.weekday == 4:
+        if first_day_of_year.weekday == 4 or (first_day_of_year.weekday == 3 and self.gregorian_is_leap):
             return 53
 
         return 52
@@ -1182,6 +1181,22 @@ class SezimalDate:
 
         return res
 
+    def _gregorian_add_months(self, months: int) -> Self:
+        #
+        # Python’s dates only go from year 1 to 9_999;
+        # the day is limited to the last one on the resulting month
+        #
+        months += int(self.gregorian_year) * 12 + int(self.gregorian_month) - 1
+        year, month = divmod(months, 12)
+        month += 1
+
+        first_day = SezimalDate.from_gregorian(year, month, 1)
+        next_month = SezimalDate.from_gregorian(year + month // 12, month % 12 + 1, 1)
+        days_in_month = int(next_month.ordinal_date) - int(first_day.ordinal_date)
+        day = min(int(self.gregorian_day), days_in_month)
+
+        return SezimalDate.from_gregorian(year, month, day)
+
     def gregorian_previous(self,
         days: str | int | float | Decimal | Sezimal | SezimalInteger = None,
         weeks: str | int | float | Decimal | Sezimal | SezimalInteger = None,
@@ -1206,7 +1221,7 @@ class SezimalDate:
             months += years * SezimalInteger(20)
 
         if months:
-            res = SezimalDate(res.gregorian_date - relativedelta(months=int(months.decimal)))
+            res = res._gregorian_add_months(-int(months))
 
         return res
 
@@ -1234,7 +1249,7 @@ class SezimalDate:
             months += years * SezimalInteger(20)
 
         if months:
-            res = SezimalDate(res.gregorian_date + relativedelta(months=int(months.decimal)))
+            res = res._gregorian_add_months(int(months))
 
         return res
 

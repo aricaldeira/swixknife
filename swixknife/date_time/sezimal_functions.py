@@ -365,6 +365,15 @@ def _tz_seconds_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: s
         if isinstance(base_gregorian_date, _datetime.datetime):
             dt_tz = base_gregorian_date
         else:
+            #
+            # Python’s dates only go from year 1 to 9_999; before and after that,
+            # considers the first, or the last, offset of the time zone
+            #
+            if str(base_gregorian_date)[0] == '-' or str(base_gregorian_date)[:4] == '0000':
+                base_gregorian_date = '0001-01-02'
+            elif str(base_gregorian_date)[0] == '+':
+                base_gregorian_date = '9999-12-30'
+
             dt_tz = _datetime.datetime.fromisoformat(f'{base_gregorian_date}T12:00:00')
 
         if dt_tz.tzinfo is None:

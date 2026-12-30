@@ -10,9 +10,9 @@
 
 {%- set iso_month = int(SezimalInteger(sezimal_month_number)) -%}
 {%- set iso_year = int(SezimalInteger(sezimal_year_number)) -%}
-{%- set first_day_of_month = datetime(iso_year, iso_month, 1) -%}
-{%- set first_week = SezimalInteger(Decimal(first_day_of_month.isocalendar().week)) -%}
-{%- set is_long_year = datetime(iso_year, 1, 1).weekday() == 3 -%}
+{%- set first_day_of_month = SezimalDate.from_gregorian(iso_year, iso_month, 1) -%}
+{%- set first_week = SezimalInteger(Decimal(first_day_of_month.iso_week)) -%}
+{%- set is_long_year = first_day_of_month.iso_total_weeks_in_year == 53 -%}
 {%- set is_leap_year = (iso_year % 4 == 0) and (iso_year % 100 != 0 or iso_year % 400 == 0) -%}
 
 {%- if not USE_LOCALE_FIRST_WEEKDAY -%}
@@ -49,7 +49,7 @@
     {%- endif -%}
 {%- endif -%}
 
-{%- set weekday_offset = weekday_offset + first_day_of_month.weekday() -%}
+{%- set weekday_offset = weekday_offset + int(first_day_of_month.weekday) - 1 -%}
 {%- if weekday_offset > 6 -%}
     {%- set weekday_offset = 0 -%}
 {%- endif -%}

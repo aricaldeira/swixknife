@@ -1,5 +1,5 @@
 
-from typing import TypeAlias
+from typing import NamedTuple, TypeAlias
 
 import time as _time
 import datetime as _datetime
@@ -20,6 +20,15 @@ DateConversion: TypeAlias = tuple[
     tuple[int | SezimalInteger, int | SezimalInteger, int | SezimalInteger],
     SezimalInteger,
 ]
+
+
+class _IsoDate(NamedTuple):
+    #
+    # Python’s dates only go from year 1 to 9_999
+    #
+    year: int
+    month: int
+    day: int
 
 
 try:
@@ -264,7 +273,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         year_end_ordinal = year_month_day_to_ordinal(reference_year, SezimalInteger('20'), SezimalInteger('44'))
         year_middle_ordinal = year_start_ordinal + SezimalInteger('502')
 
-    iso_reference = _datetime.date.fromordinal(int(year_middle_ordinal.decimal))
+    iso_reference = _IsoDate(*ordinal_date_to_gregorian_year_month_day(year_middle_ordinal))
 
     if year:
         year = int(year)
@@ -313,7 +322,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         original_ymd = (year, month, day)
         ymd = (year, month, day)
 
-        iso_date = _datetime.date(*julian_to_gregorian(*original_ymd))
+        iso_date = _IsoDate(*julian_to_gregorian(*original_ymd))
         original_ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
         if weekday:
@@ -324,7 +333,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
                 original_ordinal_date, weekday,
                 weekday_nearest, weekday_after, weekday_count
             )
-            iso_date = _datetime.date(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
+            iso_date = _IsoDate(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
 
         if original_date:
             original_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
@@ -334,13 +343,13 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         if age != 0:
             year += int(age.decimal)
             ymd = (year, month, day)
-            iso_date = _datetime.date(*julian_to_gregorian(*ymd))
+            iso_date = _IsoDate(*julian_to_gregorian(*ymd))
 
             while iso_date.year < iso_reference.year:
                 year += 1
                 age += 1
                 ymd = (year, month, day)
-                iso_date = _datetime.date(*julian_to_gregorian(*ymd))
+                iso_date = _IsoDate(*julian_to_gregorian(*ymd))
 
     elif calendar == 'HEB' or calendar == 'JEW' or calendar == 'ISR':
         if not year:
@@ -355,7 +364,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         ymd = (year, month, day)
         original_ymd = (year, month, day)
 
-        iso_date = _datetime.date(*hebrew_to_gregorian(*original_ymd))
+        iso_date = _IsoDate(*hebrew_to_gregorian(*original_ymd))
         original_ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
         if weekday:
@@ -366,7 +375,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
                 original_ordinal_date, weekday,
                 weekday_nearest, weekday_after, weekday_count
             )
-            iso_date = _datetime.date(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
+            iso_date = _IsoDate(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
 
         if original_date:
             original_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
@@ -377,13 +386,13 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         if age != 0:
             year += int(age.decimal)
             ymd = (year, month, day)
-            iso_date = _datetime.date(*hebrew_to_gregorian(*ymd))
+            iso_date = _IsoDate(*hebrew_to_gregorian(*ymd))
 
             while iso_date.year < iso_reference.year:
                 year += 1
                 age += 1
                 ymd = (year, month, day)
-                iso_date = _datetime.date(*hebrew_to_gregorian(*ymd))
+                iso_date = _IsoDate(*hebrew_to_gregorian(*ymd))
 
     elif calendar == 'HIJ' or calendar == 'ISL':
         if not year:
@@ -396,7 +405,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         original_ymd = (year, month, day)
         ymd = (year, month, day)
 
-        iso_date = _datetime.date(*hijri_to_gregorian(*original_ymd))
+        iso_date = _IsoDate(*hijri_to_gregorian(*original_ymd))
         original_ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
         if weekday:
@@ -407,7 +416,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
                 original_ordinal_date, weekday,
                 weekday_nearest, weekday_after, weekday_count
             )
-            iso_date = _datetime.date(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
+            iso_date = _IsoDate(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
 
         if original_date:
             original_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
@@ -418,13 +427,13 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         if age != 0:
             year += int(age.decimal)
             ymd = (year, month, day)
-            iso_date = _datetime.date(*hijri_to_gregorian(*ymd))
+            iso_date = _IsoDate(*hijri_to_gregorian(*ymd))
 
             while iso_date.year < iso_reference.year:
                 year += 1
                 age += 1
                 ymd = (year, month, day)
-                iso_date = _datetime.date(*hijri_to_gregorian(*ymd))
+                iso_date = _IsoDate(*hijri_to_gregorian(*ymd))
 
     elif calendar == 'IRN':
         if not year:
@@ -433,7 +442,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         original_ymd = (year, month, day)
         ymd = (year, month, day)
 
-        iso_date = _datetime.date(*iranian_to_gregorian(*original_ymd))
+        iso_date = _IsoDate(*iranian_to_gregorian(*original_ymd))
         original_ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
         if weekday:
@@ -444,7 +453,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
                 original_ordinal_date, weekday,
                 weekday_nearest, weekday_after, weekday_count
             )
-            iso_date = _datetime.date(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
+            iso_date = _IsoDate(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
 
         if original_date:
             original_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
@@ -454,13 +463,13 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         if age != 0:
             year += int(age.decimal)
             ymd = (year, month, day)
-            iso_date = _datetime.date(*iranian_to_gregorian(*ymd))
+            iso_date = _IsoDate(*iranian_to_gregorian(*ymd))
 
             while iso_date.year < iso_reference.year:
                 year += 1
                 age += 1
                 ymd = (year, month, day)
-                iso_date = _datetime.date(*hijri_to_gregorian(*ymd))
+                iso_date = _IsoDate(*hijri_to_gregorian(*ymd))
 
     elif calendar == 'IND':
         if not year:
@@ -469,7 +478,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         original_ymd = (year, month, day)
         ymd = (year, month, day)
 
-        iso_date = _datetime.date(*indian_to_gregorian(*original_ymd))
+        iso_date = _IsoDate(*indian_to_gregorian(*original_ymd))
         original_ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
         if weekday:
@@ -480,7 +489,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
                 original_ordinal_date, weekday,
                 weekday_nearest, weekday_after, weekday_count
             )
-            iso_date = _datetime.date(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
+            iso_date = _IsoDate(*ordinal_date_to_gregorian_year_month_day(original_ordinal_date))
 
         if original_date:
             original_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
@@ -490,7 +499,7 @@ def _other_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInteg
         if age != 0:
             year += int(age.decimal)
             ymd = (year, month, day)
-            iso_date = _datetime.date(*indian_to_gregorian(*ymd))
+            iso_date = _IsoDate(*indian_to_gregorian(*ymd))
 
     ordinal_date = gregorian_year_month_day_to_ordinal_date(iso_date.year, iso_date.month, iso_date.day)
 
@@ -564,7 +573,7 @@ def _easter_calendar_to_ordinal_date(date_time: str, reference_year: SezimalInte
 
     ordinal_date = eval(expression)
 
-    iso_ymd = _datetime.date.fromordinal(int(ordinal_date.decimal)).timetuple()[0:3]
+    iso_ymd = ordinal_date_to_gregorian_year_month_day(ordinal_date)
 
     if easter == EASTER_GREGORIAN or easter == EASTER_JULIAN_REVISED:
         ymd = iso_ymd

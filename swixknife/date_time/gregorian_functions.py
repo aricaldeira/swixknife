@@ -186,22 +186,23 @@ def gregorian_year_to_iso_first_monday_ordinal_date(year):
 
 
 def gregorian_year_month_day_to_iso_year_week_day(year, month, day):
-    first_monday = gregorian_year_to_iso_first_monday_ordinal_date(year)
-    ordinal_date = gregorian_year_month_day_to_ordinal_date(year, month, day).decimal
+    year = int(year)
+    first_monday = int(gregorian_year_to_iso_first_monday_ordinal_date(year))
+    ordinal_date = _ymd2ord(year, int(month), int(day))
 
     week, day = divmod(ordinal_date - first_monday, 7)
 
     if week < 0:
         year -= 1
-        first_monday = gregorian_year_to_iso_first_monday_ordinal_date(year)
+        first_monday = int(gregorian_year_to_iso_first_monday_ordinal_date(year))
         week, day = divmod(ordinal_date - first_monday, 7)
 
     elif week >= 52:
-        if ordinal_date >= gregorian_year_to_iso_first_monday_ordinal_date(year + 1):
+        if ordinal_date >= int(gregorian_year_to_iso_first_monday_ordinal_date(year + 1)):
             year += 1
             week = 0
 
     week += 1
     day += 1
 
-    return year, int(week), int(day)
+    return year, week, day

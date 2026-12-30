@@ -171,8 +171,7 @@ def _calendar_context(locale, date=None, gray_scale=False):
 
     elif locale.calendar_displayed == 'ISO':
         month_date = date.date.replace(day=date.day)
-        gd = datetime(int(month_date.gregorian_year), int(month_date.gregorian_month), 1)
-        month_date = SezimalDate(gd)
+        month_date = SezimalDate.from_gregorian(month_date.gregorian_year, month_date.gregorian_month, 1)
         month_date = month_date.previous(days=month_date.weekday - 1)
 
     elif locale.calendar_displayed == 'DCC':
