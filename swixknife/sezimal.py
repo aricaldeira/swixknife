@@ -907,7 +907,7 @@ class SezimalInteger(Sezimal):
         return super().__repr__().replace('Sezimal', 'SezimalInteger')
 
     def __index__(self):
-        return int(self._integer, 6)
+        return _RADIX.digits_to_integer(self._integer) * self._sign
 
 
 class SezimalFraction(Sezimal):
@@ -1002,14 +1002,14 @@ class SezimalFraction(Sezimal):
         pass
 
     def __str__(self) -> str:
-        if self._sign == -1 and str(self._numerator)[0] != '-':
-            res = '-'
-        else:
-            res = ''
+        res = ''
 
-        res += str(self._numerator)
+        if self._numerator and self._numerator._sign != self._denominator._sign:
+            res = '-'
+
+        res += str(self._numerator).lstrip('-')
         res += ' / '
-        res += str(self._denominator)
+        res += str(self._denominator).lstrip('-')
 
         return res
 
