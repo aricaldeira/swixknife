@@ -19,70 +19,58 @@ import os
 import requests
 
 
+_TIMEOUT = 10  # seconds
+
+
+def _get_observation(service: str, api_key: str, latitude: float, longitude: float) -> dict:
+    #
+    # The errors can’t show the original exception, because it has the url, with the api key
+    #
+    try:
+        req = requests.get(
+            f'https://api.openweathermap.org/data/2.5/{service}',
+            params={'lat': latitude, 'lon': longitude, 'appid': api_key},
+            timeout=_TIMEOUT,
+        )
+        observation = json.loads(req.text)
+    except requests.RequestException as error:
+        raise ValueError(f'OpenWeatherMap not available: {type(error).__name__}') from None
+    except ValueError:
+        raise ValueError(f'OpenWeatherMap sent an invalid answer: status {req.status_code}') from None
+
+    if req.status_code != 200:
+        message = observation.get('message', '') if isinstance(observation, dict) else ''
+        raise ValueError(f'OpenWeatherMap error {req.status_code}: {message}')
+
+    return observation
+
+
+def _convert(values: dict, name: str, from_unit: str, to_unit: str):
+    #
+    # Not all the measurements are always present
+    #
+    if values.get(name) is None:
+        return
+
+    values[name] = decimal_to_sezimal_unit(
+        SezimalFraction(Decimal(str(values[name])) * 100, 244),
+        from_unit, to_unit,
+    )
+
+
 def get_weather_conditions(api_key: str, latitude: float = None, longitude: float = None, time_zone: ZoneInfo | str = None) -> dict:
-    url = f"https://api.openweathermap.org/data/2.5/weather?lat={latitude}&lon={longitude}&appid={api_key}"
+    observation = _get_observation('weather', api_key, latitude, longitude)
 
-    req = requests.get(url)
+    if 'main' not in observation:
+        raise ValueError('OpenWeatherMap sent an answer without the weather conditions')
 
-    observation = json.loads(req.text)
+    for name in ('temp', 'feels_like', 'temp_min', 'temp_max'):
+        _convert(observation['main'], name, 'K', 'tap')
 
-    if 'main' in observation:
-        observation['main']['temp'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['temp'])) * 100,
-                244,
-            ),
-            'K', 'tap',
-        )
-        observation['main']['feels_like'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['feels_like'])) * 100,
-                244,
-            ),
-            'K', 'tap',
-        )
-        observation['main']['temp_min'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['temp_min'])) * 100,
-                244,
-            ),
-            'K', 'tap',
-        )
-        observation['main']['temp_max'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['temp_max'])) * 100,
-                244,
-            ),
-            'K', 'tap',
-        )
-        observation['main']['pressure'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['pressure'])) * 100,
-                244,
-            ),
-            'hPa', 'pdn',
-        )
-        observation['main']['humidity'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['humidity'])) * 100,
-                244,
-            ),
-            '%', 'dspn',
-        )
-        observation['main']['sea_level'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['sea_level'])) * 100,
-                244,
-            ),
-            'hPa', 'pdn',
-        )
-        observation['main']['grnd_level'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['main']['grnd_level'])) * 100,
-                244,
-            ),
-            'hPa', 'pdn',
-        )
+    for name in ('pressure', 'sea_level', 'grnd_level'):
+        _convert(observation['main'], name, 'hPa', 'pdn')
+
+    _convert(observation['main'], 'humidity', '%', 'dspn')
 
     if 'visibility' in observation:
         observation['visibility'] = decimal_to_sezimal_unit(
@@ -94,27 +82,9 @@ def get_weather_conditions(api_key: str, latitude: float = None, longitude: floa
         )
 
     if 'wind' in observation:
-        observation['wind']['speed'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['wind']['speed'])) * 100,
-                244,
-            ),
-            'm/s', 'veg',
-        )
-        observation['wind']['gust'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['wind']['gust'])) * 100,
-                244,
-            ),
-            'm/s', 'veg',
-        )
-        observation['wind']['deg'] = decimal_to_sezimal_unit(
-            SezimalFraction(
-                Decimal(str(observation['wind']['deg'])) * 100,
-                244,
-            ),
-            'deg', 'dmdl',
-        )
+        _convert(observation['wind'], 'speed', 'm/s', 'veg')
+        _convert(observation['wind'], 'gust', 'm/s', 'veg')
+        _convert(observation['wind'], 'deg', 'deg', 'dmdl')
 
     if 'dt' in observation:
         observation['dt'] = SezimalDateTime.from_timestamp(
@@ -123,26 +93,26 @@ def get_weather_conditions(api_key: str, latitude: float = None, longitude: floa
         )
 
     if 'sys' in observation:
-        observation['sys']['sunrise'] = SezimalDateTime.from_timestamp(
-            observation['sys']['sunrise'],
-            'UTC',
-        )
-        observation['sys']['sunset'] = SezimalDateTime.from_timestamp(
-            observation['sys']['sunset'],
-            'UTC',
-        )
+        for name in ('sunrise', 'sunset'):
+            if observation['sys'].get(name):
+                observation['sys'][name] = SezimalDateTime.from_timestamp(
+                    observation['sys'][name],
+                    'UTC',
+                )
+            else:
+                observation['sys'][name] = None
 
-    polution = get_polution(api_key, latitude, longitude)
+    #
+    # The weather is still useful without the air quality
+    #
+    try:
+        polution = get_polution(api_key, latitude, longitude)
+    except ValueError:
+        polution = None
 
     if polution:
         for name in ['co', 'no', 'no2', 'o3', 'so2', 'pm2_5', 'pm10', 'nh3']:
-            polution['components'][name] = decimal_to_sezimal_unit(
-                SezimalFraction(
-                    Decimal(str(polution['components'][name])) * 100,
-                    244,
-                ),
-                'µg/m³', 'dtgnt',
-            )
+            _convert(polution['components'], name, 'µg/m³', 'dtgnt')
 
     observation['polution'] = polution
     #
@@ -150,17 +120,20 @@ def get_weather_conditions(api_key: str, latitude: float = None, longitude: floa
     #
     observation['api_type'] = 'open_weather_map'
     filename = os.path.expanduser(f'~/.sezimal/weather__{str(latitude).replace('.', '_')}__{str(longitude).replace('.', '_')}.json')
-    open(filename, 'w').write(json.dumps(observation))
+    os.makedirs(os.path.dirname(filename), exist_ok=True)
+
+    with open(filename, 'w') as file:
+        file.write(json.dumps(observation))
 
     return observation
 
 
 def fill_sezimal_weather(weather: SezimalWeather, conditions: dict):
     if 'dt' in conditions:
-        weather._reference_date_time = SezimalDateTime(conditions['dt'])
+        weather._reference_date_time = SezimalDateTime(conditions['dt']).at_time_zone(weather.time_zone)
 
-    if 'weather' in conditions:
-        weather._emoji = _EMOJI[conditions['weather'][0]['id']]
+    if conditions.get('weather'):
+        weather._emoji = _EMOJI.get(conditions['weather'][0]['id'], '')
 
     if 'temp' in conditions['main']:
         weather._temperature = Sezimal(conditions['main']['temp'])
@@ -194,33 +167,40 @@ def fill_sezimal_weather(weather: SezimalWeather, conditions: dict):
 
     if 'grnd_level' in conditions['main']:
         weather._pressure = Sezimal(conditions['main']['grnd_level'])
+    elif 'pressure' in conditions['main']:
+        weather._pressure = Sezimal(conditions['main']['pressure'])
 
     if 'sea_level' in conditions['main']:
         weather._pressure_sea_level = Sezimal(conditions['main']['sea_level'])
 
     if 'sys' in conditions:
-        weather.sunrise = SezimalDateTime(str(conditions['sys']['sunrise']))
-        weather.sunset = SezimalDateTime(str(conditions['sys']['sunset']))
+        for name in ('sunrise', 'sunset'):
+            if conditions['sys'].get(name):
+                date_time = SezimalDateTime(conditions['sys'][name]).at_time_zone(weather.time_zone)
+                setattr(weather, f'_{name}_date_time', date_time)
 
-        if weather._reference_date_time \
-            and weather._reference_date_time.as_days > weather.sunset.as_days \
-            and weather._emoji and weather._emoji == _EMOJI[800]:
-            weather._emoji = weather._reference_date_time.format('#@~' + weather.locale.DEFAULT_HEMISPHERE + 'L', weather.locale)
+        #
+        # Clear sky at night, shows the moon
+        #
+        if weather.reference_date_time and weather.sunrise and weather.sunset \
+            and weather._emoji == _EMOJI[800] \
+            and not (
+                weather.sunrise.iso_date_time
+                <= weather.reference_date_time.iso_date_time
+                <= weather.sunset.iso_date_time
+            ):
+            weather._emoji = weather.reference_date_time.format('#@~' + weather.locale.DEFAULT_HEMISPHERE + 'L', weather.locale)
 
-    if 'polution' in conditions:
+    if conditions.get('polution'):
         polution = conditions['polution']
 
         weather._air_quality = polution['main']['aqi']
 
 
 def get_polution(api_key: str, latitude: float = None, longitude: float = None) -> dict:
-    url = f'https://api.openweathermap.org/data/2.5/air_pollution?lat={latitude}&lon={longitude}&appid={api_key}'
+    observation = _get_observation('air_pollution', api_key, latitude, longitude)
 
-    req = requests.get(url)
-
-    observation = json.loads(req.text)
-
-    if not 'list' in observation:
+    if not observation.get('list'):
         return
 
     observation = observation['list'][0]

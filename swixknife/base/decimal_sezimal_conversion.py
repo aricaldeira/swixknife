@@ -5,10 +5,11 @@ Sezimal = TypeVar('Sezimal', bound='Sezimal')
 SezimalInteger = TypeVar('SezimalInteger', bound='SezimalInteger')
 SezimalFraction = TypeVar('SezimalFraction', bound='SezimalFraction')
 
-from decimal import Decimal, localcontext, getcontext
+from decimal import Decimal, getcontext
 
 from .validation import validate_clean_decimal
 from .context import sezimal_context
+from ._radix import SEZIMAL
 
 
 def decimal_to_sezimal(number: int | float | Decimal | str | Sezimal | SezimalInteger | SezimalFraction, sezimal_precision: int | str | SezimalInteger = None) -> str:
@@ -34,10 +35,9 @@ def decimal_to_sezimal(number: int | float | Decimal | str | Sezimal | SezimalIn
         integer = number
         fraction = ''
 
-    integer = _decimal_integer_to_sezimal(integer)
     sezimal_integer, sezimal_fraction = _decimal_fraction_to_sezimal(fraction, sezimal_precision)
 
-    sezimal = _decimal_integer_to_sezimal(int(integer or '0', 6) + int(sezimal_integer or '0', 6))
+    sezimal = _decimal_integer_to_sezimal(int(integer) + int(sezimal_integer))
 
     if sezimal_fraction:
         sezimal += '.' + sezimal_fraction
@@ -49,15 +49,7 @@ def decimal_to_sezimal(number: int | float | Decimal | str | Sezimal | SezimalIn
 
 
 def _decimal_integer_to_sezimal(integer: int | str) -> str:
-    integer = int(integer)
-    sezimal = ''
-
-    while integer:
-        sezimal += str(integer % 6)
-        integer //= 6
-
-    sezimal = sezimal[::-1]
-    return sezimal or '0'
+    return SEZIMAL.integer_to_digits(int(integer))
 
 
 _HUNDRETHS_TO_SEZIMAL = {
@@ -177,62 +169,28 @@ def _decimal_fraction_to_sezimal(fraction: str | Decimal, sezimal_precision: int
 
     decimal_precision = len(str(fraction))
 
-    fraction = str(fraction)[::-1]
-
-    while fraction and fraction[0] == '0':
-        fraction = fraction[1:]
+    fraction = str(fraction).rstrip('0')
 
     if not fraction:
         return '0', '0' * decimal_precision
 
-    fraction = fraction[::-1]
-
-    if fraction in _HUNDRETHS_TO_SEZIMAL:
-        return '0', _HUNDRETHS_TO_SEZIMAL[fraction]
-
     if sezimal_precision is None:
         sezimal_precision = _decimal_exponent_to_sezimal(getcontext().prec)
 
-    fraction = Decimal('0.' + fraction)
-    sezimal_integer = '0'
-    sezimal_fraction = ''
+    if fraction in _HUNDRETHS_TO_SEZIMAL:
+        #
+        # The table uses the notation “fixed..recurring”,
+        # so the recurring digits have to be expanded up to the precision
+        #
+        fixed, recurring = _HUNDRETHS_TO_SEZIMAL[fraction].split('..')
+        repetitions = (sezimal_precision // len(recurring)) + 1
+        sezimal_fraction = (fixed + recurring * repetitions)[:sezimal_precision]
 
-    with localcontext() as context:
-        context.prec = sezimal_precision * 2
+        return '0', sezimal_fraction.rstrip('0') or '0'
 
-        nines = '.' + '9' * ((context.prec // 4) + 1)
-
-        for i in range(sezimal_precision):
-            fraction = fraction * 6
-
-            if nines in str(fraction):
-                fraction = round(fraction, 0)
-
-            if fraction == 6:
-                sezimal_integer = '1'
-                break
-
-            digit = int(fraction % 10)
-            sezimal_fraction += str(digit)
-            fraction -= digit
-
-            if fraction <= 0:
-                break
-
-    #
-    # Remove trailing zeroes
-    #
-    sezimal_fraction = sezimal_fraction[::-1]
-
-    while sezimal_fraction and sezimal_fraction[0] == '0':
-        sezimal_fraction = sezimal_fraction[1:]
-
-    sezimal_fraction = sezimal_fraction[::-1]
-
-    if not sezimal_fraction:
-        sezimal_fraction = '0'
-
-    return sezimal_integer, sezimal_fraction
+    return SEZIMAL.decimal_fraction_to_digits(
+        fraction, sezimal_precision, snap=(sezimal_precision // 2) + 1
+    )
 
 
 def _decimal_exponent_to_sezimal(exponent: int) -> int:

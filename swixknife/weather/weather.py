@@ -8,12 +8,21 @@ Self = TypeVar('Self', bound='SezimalWeather')
 ZoneInfo = TypeVar('ZoneInfo', bound='ZoneInfo')
 
 import os
+import logging
 
 from ..sezimal import Sezimal, SezimalInteger
 from ..date_time import SezimalDate, SezimalTime, SezimalDateTime
 from ..localization import sezimal_locale, DEFAULT_LOCALE, SezimalLocale
 from ..user_preferences import user_preferences
 from ..json import json
+
+
+_logger = logging.getLogger(__name__)
+
+#
+# When the weather service fails, the last reading is still shown for this long
+#
+_LAST_READING_MAX_SECONDS = 3 * 60 * 60
 
 
 class SezimalWeather:
@@ -47,6 +56,9 @@ class SezimalWeather:
         self._temperature_maximum = SezimalInteger(0)
         self._temperature_minimum = SezimalInteger(0)
         self._clouds = SezimalInteger(0)
+        self._visibility = SezimalInteger(0)
+        self._air_quality = None
+        self._emoji = ''
         self._use_last_reading = use_last_reading
 
         return self
@@ -72,8 +84,16 @@ class SezimalWeather:
         return self._sunset_date_time
 
     @property
+    def sunrise(self) -> SezimalDateTime:
+        return self._sunrise_date_time
+
+    @property
+    def sunset(self) -> SezimalDateTime:
+        return self._sunset_date_time
+
+    @property
     def sunset_date_time_formatted(self) -> str:
-        return self._sunrise_date_time.format(self.locale.TIME_FORMAT, locale=self.locale)
+        return self._sunset_date_time.format(self.locale.TIME_FORMAT, locale=self.locale)
 
     @property
     def wind_speed(self) -> SezimalInteger:
@@ -170,17 +190,9 @@ class SezimalWeather:
         else:
             return self.locale.format_number(self._visibility, sezimal_places=0, suffix='Xpad')
 
-    def get_openweathermap_conditions(self, api_key: str = None, latitude: float = None, longitude: float = None):
+    def get_openweathermap_conditions(self, api_key: str = None, latitude: float = None, longitude: float = None) -> bool:
+        """Returns False when there’s neither a current nor a recent reading"""
         from .open_weather_map import get_weather_conditions, fill_sezimal_weather
-
-        if self._use_last_reading \
-            and self._get_last_reading('open_weather_map', fill_sezimal_weather, latitude, longitude):
-            return
-
-        if self.locale.LANG == 'bz':
-            lang = 'pt-br'
-        else:
-            lang = self.locale.LANGUAGE_TAG
 
         if not (api_key and latitude and longitude):
             up = user_preferences(self.locale)
@@ -194,15 +206,25 @@ class SezimalWeather:
             if (not longitude) and 'WEATHER_LONGITUDE' in up:
                 longitude = up['WEATHER_LONGITUDE']
 
-        # try:
-        conditions = get_weather_conditions(
-            api_key=api_key, latitude=latitude, longitude=longitude,
-            time_zone=self.time_zone,
-        )
+        if self._use_last_reading \
+            and self._get_last_reading('open_weather_map', fill_sezimal_weather, latitude, longitude):
+            return True
+
+        try:
+            conditions = get_weather_conditions(
+                api_key=api_key, latitude=latitude, longitude=longitude,
+                time_zone=self.time_zone,
+            )
+        except ValueError as error:
+            _logger.warning(error)
+            return self._get_last_reading(
+                'open_weather_map', fill_sezimal_weather, latitude, longitude,
+                max_seconds=_LAST_READING_MAX_SECONDS,
+            )
 
         fill_sezimal_weather(self, conditions)
-        # except:
-        #     self._get_last_reading('open_weather_map', fill_sezimal_weather, latitude, longitude)
+
+        return True
 
     def get_weatherapi_conditions(self, api_key: str = None, location: str = None, latitude: float = None, longitude: float = None):
         from .weather_api import get_weather_conditions, fill_sezimal_weather
@@ -241,7 +263,7 @@ class SezimalWeather:
         except:
             self._get_last_reading('weather_api', fill_sezimal_weather, latitude, longitude)
 
-    def _get_last_reading(self, api_type: str, fill_sezimal_weather, latitude, longitude):
+    def _get_last_reading(self, api_type: str, fill_sezimal_weather, latitude, longitude, max_seconds: int = None) -> bool:
         file_name = os.path.expanduser(
             f'~/.sezimal/weather__{str(latitude).replace('.', '_')}__{str(longitude).replace('.', '_')}.json'
         )
@@ -249,13 +271,29 @@ class SezimalWeather:
         if not os.path.isfile(file_name):
             return False
 
-        last_reading = json.loads(open(file_name, 'r').read())
+        try:
+            with open(file_name, 'r') as file:
+                last_reading = json.loads(file.read())
+        except ValueError:
+            return False
 
         if not 'api_type' in last_reading:
             return False
 
         if last_reading['api_type'] != api_type:
             return False
+
+        #
+        # Files from older versions may have an error message, instead of a reading
+        #
+        if api_type == 'open_weather_map' and 'main' not in last_reading:
+            return False
+
+        if max_seconds is not None:
+            age = SezimalDateTime.now('UTC').iso_date_time - SezimalDateTime(str(last_reading['dt'])).iso_date_time
+
+            if age.total_seconds() > max_seconds:
+                return False
 
         fill_sezimal_weather(self, last_reading)
 

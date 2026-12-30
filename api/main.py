@@ -3,6 +3,7 @@ import pathlib
 
 TEMPLATE_PATH = pathlib.Path(__file__).parent.resolve().joinpath('template')
 LOG_PATH = pathlib.Path('~/.sezimal/access.log').expanduser()
+LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 from flask import Flask, request, render_template, redirect

@@ -1,5 +1,6 @@
 
 import sqlite3
+from bisect import bisect_left, bisect_right
 
 import pathlib
 
@@ -14,18 +15,86 @@ from ..functions import SezimalRange
 from .format_tokens import SEASON_MOON_TEXT_FORMAT_TOKENS, SEASON_MOON_TIME_FORMAT_TOKENS
 
 
+class _SunMoonEvents:
+    #
+    # The whole table is small, a couple of megabytes, and never changes;
+    # so it’s read only once, instead of being fully scanned on each search
+    #
+    # The date and time, in days, is a text with the same size for all events,
+    # and they are at least one day apart from the next one of the same kind
+    #
+    def __init__(self):
+        self._events = None
+
+    def _load(self) -> dict:
+        connection = sqlite3.connect(DB_NAME)
+        rows = connection.execute('''
+select
+    sm.date_time_as_days,
+    sm.sun_moon,
+    sm.name
+
+from
+    sun_moon sm
+
+order by
+    sm.date_time_as_days;
+''').fetchall()
+        connection.close()
+
+        events = {}
+
+        for sun_moon in ('sun', 'moon', None):
+            selected = [row for row in rows if sun_moon is None or row[1] == sun_moon]
+            events[sun_moon] = [row[0] for row in selected], selected
+
+        return events
+
+    def between(self, start: str, end: str, sun_moon: str = None, only_four: bool = False) -> list[tuple[str, str, str]]:
+        if self._events is None:
+            self._events = self._load()
+
+        days, events = self._events[sun_moon]
+
+        return [
+            event for event in events[bisect_left(days, start):bisect_right(days, end)]
+            if not (only_four and self._is_intermediate(event))
+        ]
+
+    def last_until(self, end: str, sun_moon: str, only_four: bool = False) -> tuple[str, str, str] | None:
+        if self._events is None:
+            self._events = self._load()
+
+        days, events = self._events[sun_moon]
+
+        for i in range(bisect_right(days, end) - 1, -1, -1):
+            if not (only_four and self._is_intermediate(events[i])):
+                return events[i]
+
+        return None
+
+    @staticmethod
+    def _is_intermediate(event: tuple[str, str, str]) -> bool:
+        _, sun_moon, name = event
+
+        if sun_moon == 'sun':
+            return 'cross' in name
+
+        return 'waxing' in name or 'waning' in name
+
+
+_SUN_MOON_EVENTS = _SunMoonEvents()
+
+
 NORTHERN_HEMISPHERE = 'N'
 SOUTHERN_HEMISPHERE = 'S'
 NORTHERN_EQUATOR_HEMISPHERE = 'NE'
 SOUTHERN_EQUATOR_HEMISPHERE = 'SE'
 
 
-def _sun_moon_search(self, sun_moon: str, hemisphere: str = '', only_four: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None):
+def _sun_moon_find(self, sun_moon: str, hemisphere: str = '', only_four: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None):
     if self.year < 212_500:
         return '', None
-
-    connection = sqlite3.connect(DB_NAME)
-    cursor = connection.cursor()
 
     if not time_zone:
         time_zone = system_time_zone()
@@ -35,67 +104,17 @@ def _sun_moon_search(self, sun_moon: str, hemisphere: str = '', only_four: bool 
     search_start = self.as_days - days_offset
     search_end = search_start + Sezimal('0.555_555_555_555_555_555')
 
-    sql = f'''
-select
-    sm.name,
-    sm.date_time_as_days
-
-from
-    sun_moon sm
-'''
-
     if nearest:
-        sql += f'''
-where
-    sm.date_time_as_days <= '{str(search_end)}'
-    and sm.sun_moon = '{sun_moon}'
-'''
-
-        if only_four and sun_moon == 'sun':
-            sql += f'''
-    and sm.name not like '%cross%'
-'''
-        elif only_four and sun_moon == 'moon':
-            sql += f'''
-    and sm.name not like '%waxing%'
-    and sm.name not like '%waning%'
-'''
-
-        sql += '''
-order by
-    sm.date desc
-
-limit 1
-'''
+        event = _SUN_MOON_EVENTS.last_until(str(search_end), sun_moon, only_four)
     else:
-        sql += f'''
-where
-    sm.date_time_as_days >= '{str(search_start)}'
-    and sm.date_time_as_days <= '{str(search_end)}'
-    and sm.sun_moon = '{sun_moon}'
-'''
+        event = next(iter(
+            _SUN_MOON_EVENTS.between(str(search_start), str(search_end), sun_moon, only_four)
+        ), None)
 
-        if only_four and sun_moon == 'sun':
-            sql += f'''
-    and sm.name not like '%cross%'
-'''
-        elif only_four and sun_moon == 'moon':
-            sql += f'''
-    and sm.name not like '%waxing%'
-    and sm.name not like '%waning%'
-'''
-
-    sql += ';'
-
-    res = cursor.execute(sql)
-    res = res.fetchone()
-    connection.close()
-
-    if res is None:
+    if event is None:
         return '', None
 
-    name = res[0]
-    date_time = SezimalDateTime.from_days(Sezimal(res[1]), time_zone='UTC')
+    date_time_as_days, _, name = event
 
     if sun_moon == 'sun' and hemisphere:
         if hemisphere == NORTHERN_HEMISPHERE:
@@ -128,11 +147,20 @@ where
             name = name.replace('november', 'summer')
             name = name.replace('december', 'summer')
 
-    return name, date_time
+    return name, date_time_as_days
+
+
+def _sun_moon_search(self, sun_moon: str, hemisphere: str = '', only_four: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None):
+    name, date_time_as_days = self._sun_moon_find(sun_moon, hemisphere, only_four, nearest, time_zone)
+
+    if date_time_as_days is None:
+        return name, None
+
+    return name, SezimalDateTime.from_days(Sezimal(date_time_as_days), time_zone='UTC')
 
 
 def _season_name(self, hemisphere: str, locale: SezimalLocale, four_seasons: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None) -> str:
-    season_name, season_date_time = self._sun_moon_search(
+    season_name, _ = self._sun_moon_find(
         'sun', hemisphere=hemisphere,
         only_four=four_seasons, nearest=nearest, time_zone=time_zone,
     )
@@ -144,7 +172,7 @@ def _season_name(self, hemisphere: str, locale: SezimalLocale, four_seasons: boo
 
 
 def _season_emoji(self, hemisphere: str, locale: SezimalLocale, four_seasons: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None) -> str:
-    season_name, season_date_time = self._sun_moon_search(
+    season_name, _ = self._sun_moon_find(
         'sun', hemisphere=hemisphere,
         only_four=four_seasons, nearest=nearest, time_zone=time_zone,
     )
@@ -178,7 +206,7 @@ def _season_time(self, fmt: str, locale: SezimalLocale, four_seasons: bool = Fal
 
 
 def _moon_phase(self, hemisphere: str, locale: SezimalLocale, four_phases: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None) -> str:
-    moon_phase, moon_phase_date_time = self._sun_moon_search(
+    moon_phase, _ = self._sun_moon_find(
         'moon', only_four=four_phases, nearest=nearest, time_zone=time_zone,
     )
 
@@ -189,7 +217,7 @@ def _moon_phase(self, hemisphere: str, locale: SezimalLocale, four_phases: bool 
 
 
 def _moon_emoji(self, hemisphere: str, four_phases: bool = False, nearest: bool = False, time_zone: str | ZoneInfo = None) -> str:
-    moon_phase, moon_phase_date_time = self._sun_moon_search(
+    moon_phase, _ = self._sun_moon_find(
         'moon', only_four=four_phases, nearest=nearest, time_zone=time_zone,
     )
 
@@ -234,9 +262,10 @@ def _moon_time(self, fmt: str, locale: SezimalLocale, four_phases: bool = False,
 
 
 def _apply_season_format(self, fmt: str, locale: SezimalLocale, time_zone: str | ZoneInfo = None, season_moon_time_format: str = None) -> str:
-    for regex, base, hemisphere, number, case, season_moon in SEASON_MOON_TEXT_FORMAT_TOKENS:
-        if not regex.findall(fmt):
-            continue
+    position = -1
+
+    while (position := SEASON_MOON_TEXT_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+        regex, base, hemisphere, number, case, season_moon = SEASON_MOON_TEXT_FORMAT_TOKENS[position]
 
         if season_moon == 'S':
             if '@' in base:
@@ -285,9 +314,10 @@ def _apply_season_format(self, fmt: str, locale: SezimalLocale, time_zone: str |
 
         fmt = regex.sub(text, fmt)
 
-    for regex, base, number, season_moon in SEASON_MOON_TIME_FORMAT_TOKENS:
-        if not regex.findall(fmt):
-            continue
+    position = -1
+
+    while (position := SEASON_MOON_TIME_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+        regex, base, number, season_moon = SEASON_MOON_TIME_FORMAT_TOKENS[position]
 
         if base:
             season_moon_time_format = f'#{base}u:#{base}p'
@@ -314,127 +344,49 @@ def _apply_season_format(self, fmt: str, locale: SezimalLocale, time_zone: str |
     return fmt
 
 
-_SEASONS_CACHE = {}
-_SEASONS_4_CACHE = {}
-_SEASONS_WEEKS_CACHE = {}
-_SEASONS_4_WEEKS_CACHE = {}
-
-
 def _list_seasons_dates(self) -> list:
-    if self.year in _SEASONS_CACHE:
-        return _SEASONS_CACHE[self.year]
-
-    seasons = []
-    seasons_weeks = []
-
-    for event_date, _, event_name in list_sun_moon(
-        self.year,
-        time_zone=self.time_zone,
-        only_sun=True,
-        only_four=False,
-    ):
-        seasons.append(event_date)
-        seasons_weeks.append(event_date.week_in_year)
-
-    _SEASONS_CACHE[self.year] = seasons
-    _SEASONS_WEEKS_CACHE[self.year] = seasons_weeks
-
-    seasons_4 = []
-    seasons_weeks_4 = []
-
-    for i in (1, 3, 5, 7):
-        seasons_4.append(seasons[i])
-        seasons_weeks_4.append(seasons[i].week_in_year)
-
-    _SEASONS_4_CACHE[self.year] = seasons_4
-    _SEASONS_4_WEEKS_CACHE[self.year] = seasons_weeks_4
-
-    return seasons
+    return [
+        event_date for event_date, _, event_name in list_sun_moon(
+            self.year,
+            time_zone=self.time_zone,
+            only_sun=True,
+            only_four=False,
+        )
+    ]
 
 def _list_4_seasons_dates(self) -> list:
-    if self.year in _SEASONS_4_CACHE:
-        return _SEASONS_4_CACHE[self.year]
-
-    self.list_seasons_dates()
-    return _SEASONS_4_CACHE[self.year]
+    return self.list_seasons_dates()[1::2]
 
 def _list_seasons_weeks(self) -> list:
-    if self.year in _SEASONS_WEEKS_CACHE:
-        return _SEASONS_WEEKS_CACHE[self.year]
-
-    self.list_seasons_dates()
-    return _SEASONS_WEEKS_CACHE[self.year]
+    return [event_date.week_in_year for event_date in self.list_seasons_dates()]
 
 def _list_4_seasons_weeks(self) -> list:
-    if self.year in _SEASONS_4_WEEKS_CACHE:
-        return _SEASONS_4_WEEKS_CACHE[self.year]
+    return [event_date.week_in_year for event_date in self.list_4_seasons_dates()]
 
-    self.list_seasons_dates()
-    return _SEASONS_4_WEEKS_CACHE[self.year]
-
-
-_DCC_SEASONS_CACHE = {}
-_DCC_SEASONS_4_CACHE = {}
-_DCC_SEASONS_WEEKS_CACHE = {}
-_DCC_SEASONS_4_WEEKS_CACHE = {}
 
 def _list_dcc_seasons_dates(self) -> list:
-    if self.dcc_year in _DCC_SEASONS_CACHE:
-        return _DCC_SEASONS_CACHE[self.dcc_year]
-
-    seasons = []
-    seasons_weeks = []
-
-    for i in (-1, 0, 1):
+    return [
+        event_date for i in (-1, 0, 1)
         for event_date, _, event_name in list_sun_moon(
             self.year + i,
             time_zone=self.time_zone,
             only_sun=True,
             only_four=False,
-        ):
-            if event_date.dcc_year != self.dcc_year:
-                continue
-
-            seasons.append(event_date)
-            seasons_weeks.append(event_date.dcc_week_in_year)
-
-    _DCC_SEASONS_CACHE[self.dcc_year] = seasons
-    _DCC_SEASONS_WEEKS_CACHE[self.dcc_year] = seasons_weeks
-
-    seasons_4 = []
-    seasons_weeks_4 = []
-
-    for i in (0, 2, 4, 6):
-        seasons_4.append(seasons[i])
-        seasons_weeks_4.append(seasons[i].dcc_week_in_year)
-
-    _DCC_SEASONS_4_CACHE[self.dcc_year] = seasons_4
-    _DCC_SEASONS_4_WEEKS_CACHE[self.dcc_year] = seasons_weeks_4
-
-    return seasons
+        )
+        if event_date.dcc_year == self.dcc_year
+    ]
 
 def _list_dcc_4_seasons_dates(self) -> list:
-    if self.dcc_year in _DCC_SEASONS_4_CACHE:
-        return _DCC_SEASONS_4_CACHE[self.dcc_year]
-
-    self.list_dcc_seasons_dates()
-    return _DCC_SEASONS_4_CACHE[self.dcc_year]
+    return self.list_dcc_seasons_dates()[::2]
 
 def _list_dcc_seasons_weeks(self) -> list:
-    if self.dcc_year in _DCC_SEASONS_WEEKS_CACHE:
-        return _DCC_SEASONS_WEEKS_CACHE[self.dcc_year]
-
-    self.list_dcc_seasons_dates()
-    return _DCC_SEASONS_WEEKS_CACHE[self.dcc_year]
+    return [event_date.dcc_week_in_year for event_date in self.list_dcc_seasons_dates()]
 
 def _list_dcc_4_seasons_weeks(self) -> list:
-    if self.dcc_year in _DCC_SEASONS_4_WEEKS_CACHE:
-        return _DCC_SEASONS_4_WEEKS_CACHE[self.dcc_year]
-
-    self.list_dcc_seasons_dates()
-    return _DCC_SEASONS_4_WEEKS_CACHE[self.dcc_year]
+    return [event_date.dcc_week_in_year for event_date in self.list_dcc_4_seasons_dates()]
 
 
+SezimalDate._sun_moon_find = _sun_moon_find
 SezimalDate._sun_moon_search = _sun_moon_search
 SezimalDate._season_name = _season_name
 SezimalDate._season_emoji = _season_emoji
@@ -456,9 +408,6 @@ SezimalDateTime.list_dcc_4_seasons_weeks = _list_dcc_4_seasons_weeks
 
 
 def list_sun_moon(year: SezimalInteger, month: SezimalInteger = None, time_zone: str | ZoneInfo = None, only_sun: bool = False, only_moon: bool = False, event: str = None, only_four: bool = False, dcc_year: SezimalInteger = None) -> list[str]:
-    connection = sqlite3.connect(DB_NAME)
-    cursor = connection.cursor()
-
     if not time_zone:
         time_zone = system_time_zone()
 
@@ -496,41 +445,24 @@ def list_sun_moon(year: SezimalInteger, month: SezimalInteger = None, time_zone:
         days_offset, days_offset_dst = tz_days_offset(time_zone, date_end.gregorian_isoformat)
         search_end = date_end.as_days - days_offset + Sezimal('0.555_555_555_555_555_555')
 
-    sql = f'''
-select
-    sm.sun_moon,
-    sm.name,
-    sm.date_time_as_days
+    sun_moon = None
 
-from
-    sun_moon sm
+    if only_sun:
+        sun_moon = 'sun'
+    elif only_moon:
+        sun_moon = 'moon'
 
-where
-    sm.date_time_as_days >= '{search_start}'
-    and sm.date_time_as_days <= '{search_end}'
-    {"and sm.sun_moon = 'sun'" if only_sun else ''}
-    {"""and sm.sun_moon = 'sun'
-        and sm.name not like '%cross%'""" if only_sun and only_four else ''}
-    {"and sm.sun_moon = 'moon'" if only_moon else ''}
-    {"""and sm.sun_moon = 'moon'
-        and sm.name not like '%waxing%'
-        and sm.name not like '%waning%'""" if only_moon and only_four else ''}
-    {f"and sm.name = '{event}'" if event else ''}
-
-order by
-    sm.date_time_as_days;
-'''
-
-    res = cursor.execute(sql)
-    res = res.fetchall()
-    connection.close()
-
-    if res is None:
-        return []
+    found = _SUN_MOON_EVENTS.between(
+        str(search_start), str(search_end),
+        sun_moon, only_four and sun_moon is not None,
+    )
 
     events = []
 
-    for sun_moon, name, date_time_as_days in res:
+    for date_time_as_days, sun_moon, name in found:
+        if event and name != event:
+            continue
+
         date_time_as_days = Sezimal(date_time_as_days)
         date = SezimalDateTime.from_days(date_time_as_days, 'UTC').at_time_zone(time_zone)
 

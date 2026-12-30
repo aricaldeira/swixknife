@@ -3,7 +3,44 @@ from itertools import product
 import re
 
 
-DATE_NUMBER_FORMAT_TOKENS = tuple(
+class FormatTokens(tuple):
+    #
+    # The tokens are checked, and replaced, in the order they were defined;
+    # as all of them are literal text, instead of searching for each one on the
+    # format, it looks up what’s after each marker (#, % or &) on the format
+    #
+    def __new__(cls, tokens):
+        self = super().__new__(cls, tokens)
+        self._positions = {}
+
+        for position, (regex, *_) in enumerate(self):
+            text = regex.pattern.replace('\\', '')
+            self._positions.setdefault(text, []).append(position)
+
+        self._marker = next(iter(self._positions))[0]
+        self._sizes = sorted({len(text) for text in self._positions})
+
+        return self
+
+    def next_on(self, fmt: str, last: int = -1) -> int | None:
+        #
+        # Position of the first token present on the format, after the last one
+        #
+        found = None
+        start = fmt.find(self._marker)
+
+        while start >= 0:
+            for size in self._sizes:
+                for position in self._positions.get(fmt[start:start + size], ()):
+                    if position > last and (found is None or position < found):
+                        found = position
+
+            start = fmt.find(self._marker, start + 1)
+
+        return found
+
+
+DATE_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'#{base}{zero}{value[0]}'),
         f'#{base}{zero}{value[0]}'.replace('\\', ''), base.replace('\\', ''), zero.replace('\\', ''), *value
@@ -46,7 +83,7 @@ DATE_NUMBER_FORMAT_TOKENS = tuple(
 )
 
 
-YEAR_NUMBER_FORMAT_TOKENS = tuple(
+YEAR_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'#{base}{separator}{value[0]}'),
         f'#{base}{separator}{value[0]}'.replace('\\', ''), base.replace('\\', ''), separator, *value
@@ -79,7 +116,7 @@ DATE_TEXT_FORMAT_TOKEN = re.compile(
 )
 
 
-TIME_NUMBER_FORMAT_TOKENS = tuple(
+TIME_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'#{base}{zero}{value[0]}'),
         f'#{base}{zero}{value[0]}'.replace('\\', ''), base.replace('\\', ''), zero.replace('\\', ''), *value
@@ -117,7 +154,7 @@ DAY_FRACTION_FORMAT_TOKEN = re.compile(
 )
 
 
-SEASON_MOON_TEXT_FORMAT_TOKENS = tuple(
+SEASON_MOON_TEXT_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'#{base}{hemisphere}{number}{case}{season_moon}'),
         base, hemisphere, number, case.replace('\\', ''), season_moon
@@ -131,7 +168,7 @@ SEASON_MOON_TEXT_FORMAT_TOKENS = tuple(
     )
 )
 
-SEASON_MOON_TIME_FORMAT_TOKENS = tuple(
+SEASON_MOON_TIME_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'#T{base}{number}{season_moon}'),
         base.replace('\\', ''), number, season_moon
@@ -144,7 +181,7 @@ SEASON_MOON_TIME_FORMAT_TOKENS = tuple(
 )
 
 
-ISO_DATE_NUMBER_FORMAT_TOKENS = tuple(
+ISO_DATE_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'%{base}{zero}{value[0]}'),
         f'%{base}{zero}{value[0]}'.replace('\\', ''), base.replace('\\', ''), zero.replace('\\', ''), *value
@@ -169,7 +206,7 @@ ISO_DATE_NUMBER_FORMAT_TOKENS = tuple(
 )
 
 
-ISO_TIME_NUMBER_FORMAT_TOKENS = tuple(
+ISO_TIME_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'%{base}{zero}{value[0]}'),
         f'%{base}{zero}{value[0]}'.replace('\\', ''), base.replace('\\', ''), zero.replace('\\', ''), *value
@@ -188,7 +225,7 @@ ISO_TIME_NUMBER_FORMAT_TOKENS = tuple(
 )
 
 
-DCC_DATE_NUMBER_FORMAT_TOKENS = tuple(
+DCC_DATE_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'&{base}{zero}{value[0]}'),
         f'&{base}{zero}{value[0]}'.replace('\\', ''), base.replace('\\', ''), zero.replace('\\', ''), *value
@@ -237,7 +274,7 @@ DCC_DATE_NUMBER_FORMAT_TOKENS = tuple(
 )
 
 
-DCC_YEAR_NUMBER_FORMAT_TOKENS = tuple(
+DCC_YEAR_NUMBER_FORMAT_TOKENS = FormatTokens(
     (
         re.compile(f'&{base}{separator}{value[0]}'),
         f'&{base}{separator}{value[0]}'.replace('\\', ''), base.replace('\\', ''), separator, *value

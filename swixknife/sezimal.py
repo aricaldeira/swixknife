@@ -29,19 +29,16 @@ from .base import validate_clean_sezimal, \
     sezimal_to_niftimal, niftimal_format, \
     dozenal_to_sezimal, \
     sezimal_context
+from .base._radix import SEZIMAL as _RADIX, divide_half_even as _divide_half_even
 
 
-getcontext().prec = sezimal_context.decimal_precision
+getcontext().prec = sezimal_context.decimal_precision + 1
 
 #
 # Operations maps/tables
 #
 from . import _sezimal_maps, _sezimal_reciprocal_map
 
-_ADDITION_MAP = _sezimal_maps.ADDITION_MAP
-_SUBTRACTION_MAP = _sezimal_maps.SUBTRACTION_MAP
-_SUBTRACTION_BORROWED = _sezimal_maps.SUBTRACTION_BORROWED
-_MULTIPLICATION_MAP = _sezimal_maps.MULTIPLICATION_MAP
 _RECIPROCAL_MAP = _sezimal_reciprocal_map.RECIPROCAL_MAP
 # _RECIPROCAL_MAP = {}
 _FACTORIAL = _sezimal_maps.FACTORIAL
@@ -55,16 +52,28 @@ class Sezimal:
     def __init__(self, number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction, _internal: bool = False) -> Self:
         original_decimal = None
 
-        if type(number) == Decimal:
+        #
+        # The most common types, already validated
+        #
+        if type(number) in (Sezimal, SezimalInteger):
+            self._sign = number._sign
+            self._integer = number._integer
+            self._fraction = number._fraction
+            self._precision = number._precision
+            self._digits = list(number._digits)
+            self._value = None
+            return
+
+        if type(number) == int:
+            cleaned_number = validate_clean_sezimal(number)
+
+        elif type(number) == Decimal:
             original_decimal = number
             cleaned_number = decimal_to_sezimal(str(number))
 
         elif type(number).__name__ == 'SezimalDecimalUnit':
             original_decimal = number.decimal
             cleaned_number = decimal_to_sezimal(str(number.decimal))
-
-        elif type(number).__name__ in ('Sezimal', 'SezimalInteger'):
-            cleaned_number = str(number)
 
         elif type(number).__name__ == 'SezimalFraction':
             cleaned_number = str(number.sezimal)
@@ -133,7 +142,11 @@ class Sezimal:
 
     @property
     def decimal(self) -> Decimal:
-        if not self._value:
+        if self._value is None:
+            if not self._fraction and self._integer != '0':
+                self._value = Decimal(_RADIX.digits_to_integer(self._integer) * self._sign)
+                return self._value
+
             dec = sezimal_to_decimal(self._integer + '.' + self._fraction)
 
             if self._sign < 0 and dec[0] != '-':
@@ -224,7 +237,7 @@ class Sezimal:
             return niftimal_format(self, niftimal_places=Decimal(niftimal_places), regularized_digits=False)
 
     def __int__(self) -> int:
-        return int(sezimal_to_decimal(self._integer)) * self._sign
+        return _RADIX.digits_to_integer(self._integer) * self._sign
 
     def __trunc__(self) -> IntegerSelf:
         return SezimalInteger(self._integer) * self._sign
@@ -251,31 +264,23 @@ class Sezimal:
         # it is 0 and -0
         #
         if self._sign != other_number._sign:
-            if all(d == '0' for d in self._digits) and all(d == '0' for d in other_number._digits):
+            if self.__is_zero() and other_number.__is_zero():
                 return 0
 
             return self._sign
 
         #
-        # The signs are the same, let’s check the numbers
+        # The signs are the same, let’s check the numbers;
+        # integers have no leading zeroes, so the longer one is the greater one,
+        # and digits with the same length have the same order as the numbers
         #
-        precision = max(self._precision, other_number._precision)
-
-        this = str(self._integer) + str(self._fraction).ljust(precision, '0')
-        other = str(other_number._integer) + str(other_number._fraction).ljust(precision, '0')
-
-        length = max(len(this), len(other))
-
-        this = this.rjust(length, '0')
-        other = other.rjust(length, '0')
+        this = (len(self._integer), self._integer, self._fraction.rstrip('0'))
+        other = (len(other_number._integer), other_number._integer, other_number._fraction.rstrip('0'))
 
         if this == other:
             return 0
 
-        if self._sign == 1:
-            return 1 if this > other else -1
-        else:
-            return -1 if this > other else 1
+        return self._sign if this > other else -self._sign
 
     def __eq__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> bool:
         return self.__compare__(other_number) == 0
@@ -313,183 +318,74 @@ class Sezimal:
 
         return Sezimal(self * -1)
 
-    def __addition(self, other_number: Self) -> str:
-        if other_number == 0:
-            return str(self)
+    def __is_zero(self) -> bool:
+        return self._integer == '0' and not self._fraction.strip('0')
+
+    def __scaled(self) -> int:
+        #
+        # The absolute value as an integer, without the sezimal point:
+        # value = scaled / 6 ** precision
+        #
+        return _RADIX.digits_to_integer(self._integer + self._fraction)
+
+    @staticmethod
+    def __from_parts(sign: int, integer: str, fraction: str) -> Self:
+        res = object.__new__(Sezimal)
+        res._sign = sign
+        res._integer = integer
+        res._fraction = fraction
+        res._precision = len(fraction)
+        res._digits = list(integer + fraction)
+        res._value = None
+        return res
+
+    @staticmethod
+    def __from_scaled(scaled: int, precision: int) -> Self:
+        integer, fraction = _RADIX.split_scaled(abs(scaled), precision)
+
+        return Sezimal.__from_parts(-1 if scaled < 0 else 1, integer, fraction)
+
+    @staticmethod
+    def _from_scaled(scaled: int, precision: int = 0) -> Self:
+        #
+        # For internal use; value = scaled / 6 ** precision, being both
+        # Python’s integers, with their actual value
+        #
+        return Sezimal.__from_scaled(scaled, precision)
+
+    def __addition(self, other_number: Self, other_sign: int) -> Self:
+        #
+        # Adds two values, being other_sign the sign to be considered
+        # for the other number, so that it also deals with the subtraction
+        #
+        if other_number.__is_zero():
+            sign = 1 if self.__is_zero() else self._sign
+            return self.__from_parts(sign, self._integer, self._fraction)
+
+        scaled = self.__scaled() * self._sign
+        other_scaled = other_number.__scaled() * other_sign
+        precision = self._precision
 
         #
-        # Adds two values;
-        # the final sign of the operation is dealt with by the calling method: __add__ or __sub__
+        # Normalizes the fractional part between the two values
         #
-        digits_a = list(self._digits)
-        digits_b = list(other_number._digits)
+        if precision > other_number._precision:
+            other_scaled *= 6 ** (precision - other_number._precision)
 
-        #
-        # Normalizes the fractional part between the two values,
-        #
-        if self._precision > other_number._precision:
-            digits_b += list('0' * (self._precision - other_number._precision))
-            final_precision = self._precision
+        elif precision < other_number._precision:
+            scaled *= 6 ** (other_number._precision - precision)
+            precision = other_number._precision
 
-        elif other_number._precision > self._precision:
-            digits_a += list('0' * (other_number._precision - self._precision))
-            final_precision = other_number._precision
-
-        else:
-            final_precision = self._precision
-
-        digits_a = digits_a[::-1]
-        digits_b = digits_b[::-1]
-
-        adition = ''
-        carries = '0'
-
-        for i in range(max(len(digits_a), len(digits_b))):
-            if i + 1 <= len(digits_a):
-                d1 = digits_a[i]
-            else:
-                d1 = '0'
-
-            if i + 1 <= len(digits_b):
-                d2 = digits_b[i]
-            else:
-                d2 = '0'
-
-            sd = _ADDITION_MAP[d1][d2]
-            sd = _ADDITION_MAP[carries][sd]
-
-            adition += sd[-1]
-
-            if len(sd) > 1:
-                carries = sd[0]
-            else:
-                carries = '0'
-
-        if carries != '0':
-            adition += carries
-
-        if final_precision:
-            adition = adition[0:final_precision] + '.' + adition[final_precision:]
-
-        adition = adition[::-1]
-
-        return adition
-
-    def __subtraction(self, other_number: Self) -> str:
-        if other_number == 0:
-            return str(self)
-
-        #
-        # Subtracts the lesser value from the greater one;
-        # the final sign of the operation is dealt with by the calling method: __add__ or __sub__
-        #
-        digits_a = list(self._digits)
-        digits_b = list(other_number._digits)
-
-        #
-        # Normalizes the fractional part between the two values,
-        #
-        if self._precision > other_number._precision:
-            digits_b += list('0' * (self._precision - other_number._precision))
-            final_precision = self._precision
-
-        elif other_number._precision > self._precision:
-            digits_a += list('0' * (other_number._precision - self._precision))
-            final_precision = other_number._precision
-
-        else:
-            final_precision = self._precision
-
-        digits_a = digits_a[::-1]
-        digits_b = digits_b[::-1]
-
-        if abs(self) < abs(other_number):
-            d = digits_a
-            digits_a = digits_b
-            digits_b = d
-
-        subtraction = ''
-
-        i = 0
-        while i < len(digits_a):
-            d1 = digits_a[i]
-
-            if i + 1 <= len(digits_b):
-                d2 = digits_b[i]
-            else:
-                d2 = '0'
-
-            if d1 >= d2:
-                sd = _SUBTRACTION_MAP[d1][d2]
-
-            #
-            # Vay presizar enprestar 1?
-            #
-            else:
-                d1 = '1' + d1
-                sd = _SUBTRACTION_MAP[d1][d2]
-
-                #
-                # Trata u enpréstimu nus prósimus díjitus,
-                # kuydandu ki u 0 propaga u enpréstimu uma kaza
-                # pra frenti
-                #
-                if len(digits_a) >= i + 1:
-                    j = i + 1
-
-                    while j < len(digits_a):
-                        if digits_a[j] != '0':
-                            digits_a[j] = _SUBTRACTION_BORROWED[digits_a[j]]
-                            break
-
-                        else:
-                            digits_a[j] = _SUBTRACTION_BORROWED[digits_a[j]]
-                            j += 1
-
-                else:
-                    i = len(digits_a)
-
-            i += 1
-
-            subtraction += sd
-
-        if final_precision:
-            subtraction = subtraction[0:final_precision] + '.' + subtraction[final_precision:]
-
-        subtraction = subtraction[::-1]
-
-        return subtraction
+        return self.__from_scaled(scaled + other_scaled, precision)
 
     def __add__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
             return other_number.__radd__(self)
 
-        if type(other_number) != Sezimal:
+        if type(other_number) not in (Sezimal, SezimalInteger):
             other_number = Sezimal(other_number)
 
-        #
-        # Deals with the signs, and does the adition or subtraction accordingly
-        #
-        if self._sign == 1 and other_number._sign == 1:
-            res = self.__addition(other_number)
-
-        elif self._sign == 1 and other_number._sign == -1:
-            res = self.__subtraction(other_number)
-
-            if abs(other_number) > abs(self) and res[0] != '-':
-                res = '-' + res
-
-        elif self._sign == -1 and other_number._sign == -1:
-            res = self.__addition(other_number)
-            res = '-' + res
-
-        elif self._sign == -1 and other_number._sign == 1:
-            res = other_number.__subtraction(self)
-
-            if abs(self) > abs(other_number) and res[0] != '-':
-               res = '-' + res
-
-        return Sezimal(res, _internal=True)
+        return self.__addition(other_number, other_number._sign)
 
     def __radd__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -504,34 +400,10 @@ class Sezimal:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
             return other_number.__rsub__(self)
 
-        if type(other_number) != Sezimal:
+        if type(other_number) not in (Sezimal, SezimalInteger):
             other_number = Sezimal(other_number)
 
-        #
-        # Deals with the signs, and does the adition or subtraction accordingly
-        #
-        if self._sign == 1 and other_number._sign == 1:
-            res = self.__subtraction(other_number)
-
-            if abs(other_number) > abs(self) and res[0] != '-':
-                res = '-' + res
-
-        elif self._sign == 1 and other_number._sign == -1:
-            res = self.__addition(other_number)
-
-        elif self._sign == -1 and other_number._sign == -1:
-            res = self.__subtraction(other_number)
-
-            if abs(self) > abs(other_number) and res[0] != '-':
-                res = '-' + res
-
-        elif self._sign == -1 and other_number._sign == 1:
-            res = self.__addition(other_number)
-
-            if res[0] != '-':
-                res = '-' + res
-
-        return Sezimal(res, _internal=True)
+        return self.__addition(other_number, -other_number._sign)
 
     def __rsub__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -542,61 +414,32 @@ class Sezimal:
 
         return other_number.__sub__(self)
 
-    def __round_half_up__(self, precision: IntegerSelf, last_digit: str, next_digit: str, to_discard: str) -> Self:
-        adjust = Sezimal(0)
-
-        if next_digit == '3':
-            if to_discard.replace('0', '') != '':
-                adjust = Sezimal(f'1e-{precision}') * self._sign
-            elif last_digit in '135':
-                adjust = Sezimal(f'1e-{precision}') * self._sign
-
-        elif next_digit in '45':
-            adjust = Sezimal(f'1e-{precision}') * self._sign
-
-        return adjust
-
-    def __round_half_down__(self, precision: IntegerSelf, last_digit: str, next_digit: str, to_discard: str) -> Self:
-        adjust = Sezimal(0)
-
-        if next_digit == '3':
-            if to_discard.replace('0', '') != '':
-                adjust = Sezimal(f'1e-{precision}') * self._sign
-
-        elif next_digit in '45':
-            adjust = Sezimal(f'1e-{precision}') * self._sign
-
-        return adjust
 
     def __round__(self, precision: IntegerSelf = sezimal_context.sezimal_precision) -> Self:
         precision = SezimalInteger(precision)
 
-        if self._precision <= int(precision):
+        return self.__rounded(int(precision))
+
+    def __rounded(self, precision: int) -> Self:
+        #
+        # Rounds half to even
+        #
+        if self._precision <= precision:
             return self
 
-        to_round = self._integer + '.' + self._fraction[:int(precision)]
+        scaled = _divide_half_even(self.__scaled(), 6 ** (self._precision - precision))
+
+        if precision < 0:
+            scaled *= 6 ** -precision
+            precision = 0
 
         if self._sign == -1:
-            to_round = '-' + to_round
+            if not scaled:
+                return Sezimal(0, _internal=True)
 
-        if precision == 0:
-            last_digit = self._integer[-1]
-            next_digit = self._fraction[0]
-            to_discard = self._fraction[1:]
+            scaled = -scaled
 
-        else:
-            last_digit = self._fraction[int(precision) - 1]
-            next_digit = self._fraction[int(precision)]
-            to_discard = self._fraction[int(precision) + 1:]
-
-        adjust = self.__round_half_up__(precision, last_digit, next_digit, to_discard)
-
-        rounded = Sezimal(to_round, _internal=True) + adjust
-
-        if rounded._sign != self._sign:
-            rounded = Sezimal(0, _internal=True)
-
-        return rounded
+        return self.__from_scaled(scaled, precision)
 
     def trunc(self, precision: IntegerSelf = sezimal_context.sezimal_precision) -> Self:
         if precision is None:
@@ -617,84 +460,77 @@ class Sezimal:
     def is_integer(self) -> bool:
         return self == self.trunc(0)
 
-    def _mult_div_finalizing(self):
-        res = round(self, sezimal_context.sezimal_precision)
+    def _mult_div_finalizing(self, tolerance: int = None) -> Self:
+        precision = sezimal_context.sezimal_precision_decimal
+        res = self.__rounded(precision)
 
-        if res._fraction and len(res._fraction) >= 3:
-            fives = res._fraction[::-1][3:][::-1]
+        if res._precision != precision or tolerance == 0:
+            return res
 
-            if len(fives) >= 5 and fives[-5:] in ('55555', '55554', '55553'):
-                new = round(res, decimal_to_sezimal(res._precision - 4))
-                res = Sezimal(new._integer + '.' + new._fraction.ljust(res._precision, '0'))
-            elif len(fives) >= 6 and fives[-6:] in (
-                '555555',
-                '555545', '555544', '555543',
-                '555535', '555534', '555533',
-            ):
-                new = round(res, decimal_to_sezimal(res._precision - 6))
-                res = Sezimal(new._integer + '.' + new._fraction.ljust(res._precision, '0'))
-
-        return res
-
-    def __multiplication(self, other_number: Self) -> str:
-        if self == 0 or other_number == 0:
-            return '0'
-
-        if other_number == 1 or other_number == -1:
-            if self._sign == -1:
-                return str(self)[1:]
-            else:
-                return str(self)
+        scaled = res.__scaled()
 
         #
-        # Multiplies two values;
-        # the final sign of the operation is dealt with by the calling method: __mul__
+        # Results of functions calculated in decimal
+        # have the precision of the decimal context
         #
-        digits_a = list(self._digits)[::-1]
-        digits_b = list(other_number._digits)[::-1]
-        final_precision = self._precision + other_number._precision
-        sums = []
+        if tolerance is None:
+            tolerance = 6 + scaled // 10 ** (sezimal_context.decimal_precision - 1)
 
-        i = 0
-        for d1 in digits_a:
-            carries = '0'
-            sums.append('0' * i)
-            i += 1
+        settled = _RADIX.settle(scaled, precision, tolerance)
 
-            for d2 in digits_b:
-                md = _MULTIPLICATION_MAP[d1][d2]
+        if settled == scaled:
+            return res
 
-                if carries != '0':
-                    md = str(Sezimal(md, _internal=True) + carries)
+        return self.__from_scaled(settled * res._sign, precision)
 
-                sums[-1] += md[-1]
+    def __uncertainty(self) -> int:
+        #
+        # Only numbers using exactly the whole precision may have been rounded before;
+        # considers that their last place is unknown
+        #
+        if self._precision == sezimal_context.sezimal_precision_decimal:
+            return 6
 
-                if len(md) != 1:
-                    carries = md[0]
-                else:
-                    carries = '0'
+        return 0
 
-            if carries != '0':
-                sums[-1] += carries
+    def __multiplication_tolerance(self, other_number: Self) -> int:
+        tolerance = 0
 
-        multiplication = Sezimal('0', _internal=True)
+        for number, uncertainty in (
+            (self, other_number.__uncertainty()),
+            (other_number, self.__uncertainty()),
+        ):
+            if uncertainty:
+                tolerance += (_RADIX.digits_to_integer(number._integer) + 1) * uncertainty
 
-        for s in sums:
-            if s:
-                multiplication += Sezimal(s[::-1], _internal=True)
+        return tolerance
 
-        multiplication = str(multiplication)
+    def __division_tolerance(self, other_number: Self, quotient: Self) -> int:
+        #
+        # In units of the last place:
+        # (dividend’s uncertainty + quotient × divisor’s uncertainty) / divisor
+        #
+        uncertainty = self.__uncertainty()
 
-        if final_precision:
-            multiplication = multiplication[::-1]
+        if other_number.__uncertainty():
+            uncertainty += (_RADIX.digits_to_integer(quotient._integer) + 1) * 6
 
-            if len(multiplication) < final_precision + 1:
-                multiplication += '0' * (final_precision - len(multiplication) + 1)
+        if not uncertainty:
+            return 0
 
-            multiplication = multiplication[0:final_precision] + '.' + multiplication[final_precision:]
-            multiplication = multiplication[::-1]
+        return uncertainty * 6 ** other_number._precision // other_number.__scaled() + 1
 
-        return multiplication
+    def __multiplication(self, other_number: Self) -> Self:
+        if self.__is_zero() or other_number.__is_zero():
+            return self.__from_parts(1, '0', '')
+
+        if other_number._integer == '1' and not other_number._fraction.strip('0'):
+            return self.__from_parts(self._sign * other_number._sign, self._integer, self._fraction)
+
+        scaled = self.__scaled() * other_number.__scaled()
+        scaled *= self._sign * other_number._sign
+
+        return self.__from_scaled(scaled, self._precision + other_number._precision)
 
     def __mul__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -703,26 +539,9 @@ class Sezimal:
         if type(other_number) != Sezimal:
             other_number = Sezimal(other_number)
 
-        #
-        # Deals with the signs
-        #
-        if self._sign == 1 and other_number._sign == 1:
-            res = self.__multiplication(other_number)
+        tolerance = self.__multiplication_tolerance(other_number)
 
-        elif self._sign == 1 and other_number._sign == -1:
-            res = self.__multiplication(other_number)
-            if res != '0':
-                res = '-' + res
-
-        elif self._sign == -1 and other_number._sign == -1:
-            res = self.__multiplication(other_number)
-
-        elif self._sign == -1 and other_number._sign == 1:
-            res = self.__multiplication(other_number)
-            if res != '0':
-                res = '-' + res
-
-        return Sezimal(res, _internal=True)._mult_div_finalizing()
+        return self.__multiplication(other_number)._mult_div_finalizing(tolerance)
 
     def __rmul__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -733,20 +552,6 @@ class Sezimal:
 
         return other_number.__mul__(self)
 
-    def __basic_division(self, dividend: Self, divisor: Self) -> tuple[Self]:
-        #
-        # Uses Python’s native (fast) big integer division instead of
-        # repeated subtraction
-        #
-        dividend = int(dividend._integer, 6)
-        divisor = int(divisor._integer, 6)
-
-        quotient, remainder = divmod(dividend, divisor)
-
-        quotient = Sezimal(decimal_to_sezimal(quotient), _internal=True)
-        remainder = Sezimal(decimal_to_sezimal(remainder), _internal=True)
-
-        return quotient, remainder
 
     def new_division(self, dividend: Self, divisor: Self) -> tuple[Self]:
         if dividend < divisor:
@@ -779,44 +584,80 @@ class Sezimal:
         # # Return quotient and remainder as strings
         # return quotient_str, int(remainder_str[::-1])
 
-    def __division(self, other_number: Self, max_precision: IntegerSelf = None) -> str:
+    def __division(self, other_number: Self) -> Self:
+        if self.__is_zero():
+            return self.__from_parts(1, '0', '')
+
+        scale = 6 ** other_number._precision
+        divisor = other_number.__scaled()
+        precision = sezimal_context.sezimal_precision_decimal
+
         #
-        # Divides two values;
-        # the final sign of the operation is dealt with by the calling method: __div__
+        # When the reciprocal is exact, there’s no need
+        # to go up to the maximum precision
         #
-        if other_number == 0:
+        places = _RADIX.reciprocal_places(scale, divisor)
+
+        if places is not None:
+            precision = min(precision, self._precision + places)
+
+        #
+        # An exact integer division, rounded only once, in base 6
+        #
+        numerator = self.__scaled() * scale * 6 ** precision
+        denominator = divisor * 6 ** self._precision
+        scaled = _divide_half_even(numerator, denominator)
+
+        if self._sign != other_number._sign:
+            if not scaled:
+                return self.__from_parts(1, '0', '')
+
+            scaled = -scaled
+
+        return self.__from_scaled(scaled, precision)
+
+    def __truediv__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
+        #
+        # Some units have their own precalculated reciprocal
+        #
+        if hasattr(other_number, 'reciprocal'):
+            return self * other_number.reciprocal
+
+        if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
+            return other_number.__rtruediv__(self)
+
+        if type(other_number) != Sezimal:
+            other_number = Sezimal(other_number)
+
+        if other_number.__is_zero():
             raise ZeroDivisionError('Division by zero')
 
-        if self == 0:
-            return '0'
-
-        if other_number == 1:
-            return str(self)
-
         if sezimal_context.fractions_use_decimal:
-            using_ultra_precision = sezimal_context.using_ultra_precision
-            precision = sezimal_context.precision
+            return self * self.__decimal_reciprocal(other_number)
 
-            if not using_ultra_precision:
-                sezimal_context.use_ultra_precision()
+        #
+        # Keeps the fraction whenever the reciprocal is exact
+        #
+        if type(self) == SezimalFraction:
+            if self.__is_zero():
+                return self * other_number
 
-            res = round(Sezimal(self.decimal / other_number.decimal), precision)
+            scale = 6 ** other_number._precision
+            divisor = other_number.__scaled()
+            places = _RADIX.reciprocal_places(scale, divisor)
 
-            if not using_ultra_precision:
-                sezimal_context.back_to_regular_precision()
+            if places is not None:
+                reciprocal = other_number._sign * scale * 6 ** places // divisor
+                return self * self.__from_scaled(reciprocal, places)
 
-            return res
+        quotient = self.__division(other_number)
+        tolerance = self.__division_tolerance(other_number, quotient)
 
-        negative = other_number < 0
-        check = str(other_number).replace('-', '')
+        return quotient._mult_div_finalizing(tolerance)
 
-        if self == 1 and check in _RECIPROCAL_MAP:
-            division = validate_clean_sezimal(_RECIPROCAL_MAP[check], double_precision=True)
-
-            if negative:
-                division = '-' + division
-
-            return division
+    def __decimal_reciprocal(self, other_number: Self) -> Self:
+        if other_number == 1 or other_number == -1:
+            return other_number
 
         using_ultra_precision = sezimal_context.using_ultra_precision
         precision = sezimal_context.precision
@@ -824,104 +665,12 @@ class Sezimal:
         if not using_ultra_precision:
             sezimal_context.use_ultra_precision()
 
-        max_precision = sezimal_context.sezimal_precision
-        max_precision = int(SezimalInteger(max_precision))
-
-        digits_a = list(self._digits)
-        digits_b = list(other_number._digits)
-
-        #
-        # Normalizes the fractional part between the two values,
-        #
-        if self._precision > other_number._precision:
-            digits_b += list('0' * (self._precision - other_number._precision))
-            final_precision = self._precision
-
-        elif other_number._precision > self._precision:
-            digits_a += list('0' * (other_number._precision - self._precision))
-            final_precision = other_number._precision
-
-        else:
-            final_precision = self._precision
-
-        initial_precision = final_precision
-
-        dividend = Sezimal(''.join(digits_a), _internal=True)
-        divisor = Sezimal(''.join(digits_b), _internal=True)
-        quotient, remainder = self.__basic_division(dividend, divisor)
-        max_precision = max(final_precision, max_precision) * 2
-
-        sezimal_context.sezimal_precision = decimal_to_sezimal(str(max_precision))
-
-        while remainder > 0 and final_precision < max_precision:
-            dividend = remainder * 10
-            final_precision += 1
-            q, remainder = self.__basic_division(dividend, divisor)
-            quotient = Sezimal(str(quotient) + str(q), _internal=True)
-
-        division = str(quotient)
-
-        final_precision -= initial_precision
-
-        if final_precision:
-            division = division[::-1]
-
-            if len(division) < final_precision + 1:
-                division += '0' * (final_precision - len(division) + 1)
-
-            division = division[0:final_precision] + '.' + division[final_precision:]
-            division = division[::-1]
-
-        if self == 1:
-            _RECIPROCAL_MAP[check] = division
-            # print(f"""    '{check}': '{sezimal_format(division, sezimal_places=sezimal_context.sezimal_precision)}',""")
-
-        if negative:
-            division = '-' + division
+        res = round(Sezimal(Decimal(1) / other_number.decimal), precision)
 
         if not using_ultra_precision:
             sezimal_context.back_to_regular_precision()
 
-        return division
-
-    def __truediv__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
-        #
-        # Calculate the reciprocal first
-        #
-        if hasattr(other_number, 'reciprocal'):
-            reciprocal = other_number.reciprocal
-        else:
-            if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
-                return other_number.__rtruediv__(self)
-
-            if type(other_number) != Sezimal:
-                other_number = Sezimal(other_number)
-
-            if other_number == 1 or other_number == -1:
-                reciprocal = other_number
-            else:
-                reciprocal = Sezimal('1', _internal=True).__division(other_number)
-
-        return self * reciprocal
-
-        # #
-        # # Deals with the signs
-        # #
-        # if self._sign == 1 and other_number._sign == 1:
-        #     res = self.__division(other_number)
-        #
-        # elif self._sign == 1 and other_number._sign == -1:
-        #     res = self.__division(other_number)
-        #     res = '-' + res
-        #
-        # elif self._sign == -1 and other_number._sign == -1:
-        #     res = self.__division(other_number)
-        #
-        # elif self._sign == -1 and other_number._sign == 1:
-        #     res = self.__division(other_number)
-        #     res = '-' + res
-        #
-        # return Sezimal(res)._mult_div_finalizing()
+        return res
 
     def __rtruediv__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -936,28 +685,21 @@ class Sezimal:
         if type(other_number) != Sezimal:
             other_number = Sezimal(other_number)
 
-        dividend = Sezimal(self._integer, _internal=True)
-        divisor = Sezimal(other_number._integer, _internal=True)
+        #
+        # Uses only the integer part of both numbers;
+        # the quotient is truncated, and the remainder has the sign of the dividend
+        #
+        divisor = _RADIX.digits_to_integer(other_number._integer)
 
         if divisor == 0:
             raise ZeroDivisionError('Division by zero')
 
-        quotient, remainder = self.__basic_division(dividend, divisor)
+        quotient, remainder = divmod(_RADIX.digits_to_integer(self._integer), divisor)
 
-        if self._sign == 1 and other_number._sign == 1:
-            pass
+        quotient *= self._sign * other_number._sign
+        remainder *= self._sign
 
-        elif self._sign == 1 and other_number._sign == -1:
-            quotient *= -1
-
-        elif self._sign == -1 and other_number._sign == -1:
-            remainder *= -1
-
-        elif self._sign == -1 and other_number._sign == 1:
-            quotient *= -1
-            remainder *= -1
-
-        return quotient, remainder
+        return self.__from_scaled(quotient, 0), self.__from_scaled(remainder, 0)
 
     def __floordiv__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -1153,14 +895,21 @@ class Sezimal:
 
     def sqrt(self) -> Self:
         if type(self) == SezimalFraction:
-            num = self.numerator ** Sezimal('0.3')
-            den = self.denominator ** Sezimal('0.3')
+            num = self.numerator.sqrt()
+            den = self.denominator.sqrt()
 
             if num == SezimalInteger(num) \
                 and den == SezimalInteger(den):
                 return SezimalFraction(num, den).simplify()
 
-        return self ** Sezimal('0.3')
+        if self._sign == -1 and not self.__is_zero():
+            return self ** Sezimal('0.3')
+
+        root, places = _RADIX.square_root(
+            self.__scaled(), self._precision, sezimal_context.sezimal_precision_decimal
+        )
+
+        return self.__from_scaled(root, places)
 
     def cbrt(self) -> Self:
         if type(self) == SezimalFraction:
@@ -1228,11 +977,26 @@ class SezimalInteger(Sezimal):
         self._digits = list(self._integer)
         self._value = original_decimal
 
+    @staticmethod
+    def _from_int(number: int) -> IntegerSelf:
+        #
+        # For internal use; the number has its actual value,
+        # it isn’t read as sezimal digits
+        #
+        res = object.__new__(SezimalInteger)
+        res._sign = -1 if number < 0 else 1
+        res._integer = _RADIX.integer_to_digits(abs(number))
+        res._fraction = ''
+        res._precision = 0
+        res._digits = list(res._integer)
+        res._value = None
+        return res
+
     def __repr__(self) -> str:
         return super().__repr__().replace('Sezimal', 'SezimalInteger')
 
     def __index__(self):
-        return int(self._integer, 6)
+        return _RADIX.digits_to_integer(self._integer) * self._sign
 
 
 class SezimalFraction(Sezimal):
@@ -1327,14 +1091,14 @@ class SezimalFraction(Sezimal):
         pass
 
     def __str__(self) -> str:
-        if self._sign == -1 and str(self._numerator)[0] != '-':
-            res = '-'
-        else:
-            res = ''
+        res = ''
 
-        res += str(self._numerator)
+        if self._numerator and self._numerator._sign != self._denominator._sign:
+            res = '-'
+
+        res += str(self._numerator).lstrip('-')
         res += ' / '
-        res += str(self._denominator)
+        res += str(self._denominator).lstrip('-')
 
         return res
 

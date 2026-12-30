@@ -7,8 +7,6 @@ from .sun_moon import list_sun_moon
 from .sezimal_functions import ZoneInfo
 
 
-_WEEKLY_SEASON_COLOR_CACHE = {}
-_WEEKLY_SEASON_GRAY_CACHE = {}
 
 #
 # Season’s color gradations, for 20 weeks, 21 and 22
@@ -2714,28 +2712,12 @@ def weekly_season_colors(
     if year > 213_511:
         year = 213_511
 
-    cache_key = calendar + str(year)
-    cache_key += '|' + hemisphere
-    cache_key += '|' + time_zone
-
-    if gray_scale:
-        cache = _WEEKLY_SEASON_GRAY_CACHE
-    else:
-        cache = _WEEKLY_SEASON_COLOR_CACHE
-
-    if cache_key in cache:
-        return cache[cache_key]
-
     year_seasons = YearSeasons(year, hemisphere, time_zone)
 
     if calendar == 'SYM' or calendar == 'ISO':
-        res = _regular_year_colors(year_seasons, gray_scale, calendar='SYM')
-    else:
-        res = _seasons_colors(year_seasons, gray_scale, calendar='DCC')
+        return _regular_year_colors(year_seasons, gray_scale, calendar='SYM')
 
-    cache[cache_key] = res
-
-    return res
+    return _seasons_colors(year_seasons, gray_scale, calendar='DCC')
 
 
 

@@ -60,17 +60,7 @@ def _dozenal_integer_to_decimal(integer: str) -> str:
     if not integer:
         return ''
 
-    decimal_integer = Decimal(0)
-    integer = integer[::-1]
-
-    i = 0
-    for d in integer:
-        decimal_integer += int(d, 12) * (Decimal('12') ** i)
-        i += 1
-
-    decimal_integer = validate_clean_decimal(decimal_integer)
-
-    return decimal_integer
+    return str(int(integer, 12))
 
 
 def _dozenal_fraction_to_decimal(fraction: str, decimal_precision: int = None) -> tuple[str, str]:
@@ -80,18 +70,13 @@ def _dozenal_fraction_to_decimal(fraction: str, decimal_precision: int = None) -
     if decimal_precision is None:
         decimal_precision = getcontext().prec
 
-    with localcontext() as context:
-        # context.prec = decimal_precision * 2
-
-        decimal_fraction = Decimal('0')
-
-        i = -1
-        for d in fraction:
-            decimal_fraction += int(d, 12) * (Decimal('12') ** i)
-            i -= 1
-
-    decimal_fraction = validate_clean_decimal(decimal_fraction)
-    decimal_integer, decimal_fraction = decimal_fraction.split('.')
+    #
+    # A single division, so that it’s rounded only once
+    #
+    fraction = fraction[:3_500]
+    decimal_fraction = Decimal(int(fraction, 12)) / Decimal(12 ** len(fraction))
+    decimal_integer, _, decimal_fraction = f'{decimal_fraction:f}'.partition('.')
+    decimal_fraction = decimal_fraction or '0'
 
     if len(decimal_fraction) > decimal_precision:
         decimal_fraction = decimal_fraction[:decimal_precision]
