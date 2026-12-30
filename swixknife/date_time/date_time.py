@@ -551,6 +551,21 @@ class SezimalDateTime:
             except (OverflowError, ValueError):
                 pass
 
+        if type(self._iso_date_time) == tuple and not self.time.day:
+            #
+            # Dates that Python doesn’t support, before year 1 or after 9_999
+            #
+            time_zone = str(time_zone)
+            offset = SezimalTime._from_units(0, time_zone)._time_zone_offset
+            offset = int(round(offset * SezimalInteger('1_000_000_000_000'), 0))
+            days, units = divmod(self._utc_units + offset, _UNITS_IN_DAY)
+
+            return self.combine(
+                SezimalDate._from_ordinal_int(days),
+                SezimalTime._from_units(units, time_zone),
+                time_zone,
+            )
+
         utc_agrimas = self.as_agrimas - self.time._time_zone_offset # - self._dst_offset
 
         if self.time.day:
@@ -600,6 +615,63 @@ class SezimalDateTime:
             return self._date.as_days - self._time.as_days
         else:
             return self._date.as_days + self._time.as_days
+
+    # Comparisons with other dates and times
+
+    @property
+    def _utc_units(self) -> int:
+        #
+        # The exact moment, no matter the time zone, in units of 0.000_000_000_001 agrima (sezimal)
+        #
+        offset = int(round(self._time._time_zone_offset * SezimalInteger('1_000_000_000_000'), 0))
+
+        return int(self._date._ordinal_date) * _UNITS_IN_DAY + self._time._units - offset
+
+    def _cmp(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> int:
+        """
+        Returns -1, 0 or 1, or NotImplemented when they can’t be compared;
+
+        Two SezimalDateTime are equal when they are the same moment, even on different time zones;
+        against only a date, only the dates are compared
+        """
+        if type(other) in (SezimalDate, _datetime.date):
+            this_value = int(self._date._ordinal_date)
+            other_value = int(SezimalDate(other)._ordinal_date)
+
+        elif isinstance(other, (SezimalDateTime, _datetime.datetime, str)):
+            if not isinstance(other, SezimalDateTime):
+                other = SezimalDateTime(other, time_zone=self.time_zone)
+
+            this_value = self._utc_units
+            other_value = other._utc_units
+
+        else:
+            return NotImplemented
+
+        return (this_value > other_value) - (this_value < other_value)
+
+    def __eq__(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> bool:
+        res = self._cmp(other)
+        return res if res is NotImplemented else res == 0
+
+    def __le__(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> bool:
+        res = self._cmp(other)
+        return res if res is NotImplemented else res <= 0
+
+    def __lt__(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> bool:
+        res = self._cmp(other)
+        return res if res is NotImplemented else res < 0
+
+    def __ge__(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> bool:
+        res = self._cmp(other)
+        return res if res is NotImplemented else res >= 0
+
+    def __gt__(self, other: str | _datetime.date | _datetime.datetime | SezimalDate | Self) -> bool:
+        res = self._cmp(other)
+        return res if res is NotImplemented else res > 0
+
+    def __hash__(self) -> int:
+        return hash(self._utc_units)
 
     @classmethod
     def from_days(cls, days: Sezimal, time_zone: str | ZoneInfo = None) -> Self:
