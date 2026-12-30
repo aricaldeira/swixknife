@@ -505,10 +505,11 @@ def _apply_dcc_formats(self, fmt: str = None, locale: str | SezimalLocale = None
     #
     # Let’s deal first with the numeric formats
     #
-    for regex, token, base, zero, character, value_name, \
-        size, size_niftimal, size_decimal in DCC_DATE_NUMBER_FORMAT_TOKENS:
-        if not regex.findall(fmt):
-            continue
+    position = -1
+
+    while (position := DCC_DATE_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+        regex, token, base, zero, character, value_name, \
+            size, size_niftimal, size_decimal = DCC_DATE_NUMBER_FORMAT_TOKENS[position]
 
         if base in ['@', '@!', 'Z']:
             value = self._apply_number_format(token, value_name, size_niftimal, locale)
@@ -525,9 +526,10 @@ def _apply_dcc_formats(self, fmt: str = None, locale: str | SezimalLocale = None
     #
     # Formatted year number
     #
-    for regex, token, base, separator, character, value_name in DCC_YEAR_NUMBER_FORMAT_TOKENS:
-        if not regex.findall(fmt):
-            continue
+    position = -1
+
+    while (position := DCC_YEAR_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+        regex, token, base, separator, character, value_name = DCC_YEAR_NUMBER_FORMAT_TOKENS[position]
 
         year = getattr(self, value_name, 0)
 

@@ -144,6 +144,11 @@ def _weeks_display(locale, today, weeks, colours, gray):
     dark_month_angle_start = None
     dark_month_angle_end = None
 
+    if locale.calendar_displayed == 'DCC':
+        seasons_weeks = today.list_dcc_seasons_weeks()
+    else:
+        seasons_weeks = today.list_seasons_weeks()
+
     for i in SR(weeks):
         outer_radius = 108
 
@@ -266,7 +271,7 @@ def _weeks_display(locale, today, weeks, colours, gray):
             if i == today.dcc_week_in_year:
                 shade = '200'
                 text_shade = '900'
-            elif i in today.list_dcc_seasons_weeks():
+            elif i in seasons_weeks:
                 shade = '800'
                 text_shade = '200'
             else:
@@ -276,7 +281,7 @@ def _weeks_display(locale, today, weeks, colours, gray):
             if i + 1 == today.week_in_year:
                 shade = '200'
                 text_shade = '900'
-            elif i + 1 in today.list_seasons_weeks():
+            elif i + 1 in seasons_weeks:
                 shade = '800'
                 text_shade = '200'
             else:

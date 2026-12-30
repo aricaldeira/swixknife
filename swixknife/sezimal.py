@@ -52,16 +52,28 @@ class Sezimal:
     def __init__(self, number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction, _internal: bool = False) -> Self:
         original_decimal = None
 
-        if type(number) == Decimal:
+        #
+        # The most common types, already validated
+        #
+        if type(number) in (Sezimal, SezimalInteger):
+            self._sign = number._sign
+            self._integer = number._integer
+            self._fraction = number._fraction
+            self._precision = number._precision
+            self._digits = list(number._digits)
+            self._value = None
+            return
+
+        if type(number) == int:
+            cleaned_number = validate_clean_sezimal(number)
+
+        elif type(number) == Decimal:
             original_decimal = number
             cleaned_number = decimal_to_sezimal(str(number))
 
         elif type(number).__name__ == 'SezimalDecimalUnit':
             original_decimal = number.decimal
             cleaned_number = decimal_to_sezimal(str(number.decimal))
-
-        elif type(number).__name__ in ('Sezimal', 'SezimalInteger'):
-            cleaned_number = str(number)
 
         elif type(number).__name__ == 'SezimalFraction':
             cleaned_number = str(number.sezimal)
@@ -130,7 +142,11 @@ class Sezimal:
 
     @property
     def decimal(self) -> Decimal:
-        if not self._value:
+        if self._value is None:
+            if not self._fraction and self._integer != '0':
+                self._value = Decimal(_RADIX.digits_to_integer(self._integer) * self._sign)
+                return self._value
+
             dec = sezimal_to_decimal(self._integer + '.' + self._fraction)
 
             if self._sign < 0 and dec[0] != '-':
@@ -221,7 +237,7 @@ class Sezimal:
             return niftimal_format(self, niftimal_places=Decimal(niftimal_places), regularized_digits=False)
 
     def __int__(self) -> int:
-        return int(sezimal_to_decimal(self._integer)) * self._sign
+        return _RADIX.digits_to_integer(self._integer) * self._sign
 
     def __trunc__(self) -> IntegerSelf:
         return SezimalInteger(self._integer) * self._sign
@@ -329,6 +345,14 @@ class Sezimal:
 
         return Sezimal.__from_parts(-1 if scaled < 0 else 1, integer, fraction)
 
+    @staticmethod
+    def _from_scaled(scaled: int, precision: int = 0) -> Self:
+        #
+        # For internal use; value = scaled / 6 ** precision, being both
+        # Python’s integers, with their actual value
+        #
+        return Sezimal.__from_scaled(scaled, precision)
+
     def __addition(self, other_number: Self, other_sign: int) -> Self:
         #
         # Adds two values, being other_sign the sign to be considered
@@ -358,7 +382,7 @@ class Sezimal:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
             return other_number.__radd__(self)
 
-        if type(other_number) != Sezimal:
+        if type(other_number) not in (Sezimal, SezimalInteger):
             other_number = Sezimal(other_number)
 
         return self.__addition(other_number, other_number._sign)
@@ -376,7 +400,7 @@ class Sezimal:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
             return other_number.__rsub__(self)
 
-        if type(other_number) != Sezimal:
+        if type(other_number) not in (Sezimal, SezimalInteger):
             other_number = Sezimal(other_number)
 
         return self.__addition(other_number, -other_number._sign)
@@ -952,6 +976,21 @@ class SezimalInteger(Sezimal):
         self._precision = 0
         self._digits = list(self._integer)
         self._value = original_decimal
+
+    @staticmethod
+    def _from_int(number: int) -> IntegerSelf:
+        #
+        # For internal use; the number has its actual value,
+        # it isn’t read as sezimal digits
+        #
+        res = object.__new__(SezimalInteger)
+        res._sign = -1 if number < 0 else 1
+        res._integer = _RADIX.integer_to_digits(abs(number))
+        res._fraction = ''
+        res._precision = 0
+        res._digits = list(res._integer)
+        res._value = None
+        return res
 
     def __repr__(self) -> str:
         return super().__repr__().replace('Sezimal', 'SezimalInteger')

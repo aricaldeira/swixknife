@@ -5,6 +5,7 @@
 #
 
 from ..sezimal import Sezimal, SezimalInteger, SezimalFraction
+from .sezimal_functions import _to_int
 
 
 #
@@ -57,14 +58,15 @@ DAYS_IN_LONG_YEAR = SezimalInteger('1410')  # 366_d
 DAYS_IN_SHORT_YEAR = SezimalInteger('1400')  # 360_d
 
 
-def is_unleap(year: SezimalInteger) -> bool:
-    is_unleap = ((
-        (SHORT_YEARS_IN_FULL_CYCLE * year)
-        + CYCLE_FACTOR
-        ) % YEARS_IN_FULL_CYCLE
-    ) < SHORT_YEARS_IN_FULL_CYCLE
+#
+# The calculations are done with Python’s integers, with their actual values
+#
+_LEAP_EPOCH = int(LEAP_EPOCH)
+_HOLOCENE_EPOCH = int(HOLOCENE_EPOCH)
 
-    return is_unleap
+
+def is_unleap(year: SezimalInteger) -> bool:
+    return (37 * int(SezimalInteger(year)) + 184) % 293 < 37
 
 
 def is_long_year(year: SezimalInteger) -> bool:
@@ -75,119 +77,70 @@ def is_short_year(year: SezimalInteger) -> bool:
     return is_unleap(year)
 
 
-def _ordinal_to_year(ordinal_date: SezimalInteger | Sezimal) -> SezimalInteger:
-    if type(ordinal_date) == SezimalInteger:
-        ordinal_date -= LEAP_EPOCH
-    else:
-        ordinal_date -= LEAP_EPOCH_TIME
+def _ordinal_to_year_and_day_in_year(ordinal_date: int) -> tuple[int, int]:
+    full_cycles, days = divmod(ordinal_date - _LEAP_EPOCH, 107_016)
+    sub_cycles, days = divmod(days, 34_698)
+    cycles, days = divmod(days, 2_922)
 
-    full_cycles = ordinal_date // DAYS_IN_FULL_CYCLE
-
-    if ordinal_date < 0:
-        full_cycles = abs(full_cycles - 1)
-        ordinal_date += full_cycles * DAYS_IN_FULL_CYCLE
-        year = full_cycles * YEARS_IN_FULL_CYCLE * -1
-    else:
-        ordinal_date -= full_cycles * DAYS_IN_FULL_CYCLE
-        year = full_cycles * YEARS_IN_FULL_CYCLE
-
-    sub_cycles = ordinal_date // DAYS_IN_SUB_CYCLE
-    ordinal_date -= sub_cycles * DAYS_IN_SUB_CYCLE
-    year += sub_cycles * YEARS_IN_SUB_CYCLE
-
-    cycles = ordinal_date // DAYS_IN_CYCLE
-    ordinal_date -= cycles * DAYS_IN_CYCLE
-    year += cycles * YEARS_IN_CYCLE
+    year = full_cycles * 293 + sub_cycles * 95 + cycles * 8
 
     #
-    # The first year of each cycle is always short
+    # The first year of each cycle is always short,
+    # the remaining years are always long
     #
-    if ordinal_date >= DAYS_IN_SHORT_YEAR:
-        year += 1
-        ordinal_date -= DAYS_IN_SHORT_YEAR
+    if days >= 360:
+        long_years, days = divmod(days - 360, 366)
+        year += 1 + long_years
 
-    #
-    # The remaining years are always long
-    #
-    if ordinal_date >= DAYS_IN_LONG_YEAR:
-        long_years = ordinal_date // DAYS_IN_LONG_YEAR
-        ordinal_date -= long_years * DAYS_IN_LONG_YEAR
-        year += long_years
-
-    return SezimalInteger(year + HOLOCENE_EPOCH)
+    return year + _HOLOCENE_EPOCH, days
 
 
-def _year_to_ordinal_first_day(year) -> SezimalInteger | Sezimal:
-    year -= HOLOCENE_EPOCH
+def _year_to_ordinal_first_day(year: int) -> int:
+    full_cycles, years = divmod(year - _HOLOCENE_EPOCH, 293)
+    sub_cycles, years = divmod(years, 95)
+    cycles, years = divmod(years, 8)
 
-    full_cycles = year // YEARS_IN_FULL_CYCLE
-
-    if year < 0:
-        full_cycles = abs(full_cycles - 1)
-        ordinal_date = full_cycles * DAYS_IN_FULL_CYCLE * -1
-        year += full_cycles * YEARS_IN_FULL_CYCLE
-    else:
-        ordinal_date = full_cycles * DAYS_IN_FULL_CYCLE
-        year -= full_cycles * YEARS_IN_FULL_CYCLE
-
-    sub_cycles = year // YEARS_IN_SUB_CYCLE
-    ordinal_date += sub_cycles * DAYS_IN_SUB_CYCLE
-    year -= sub_cycles * YEARS_IN_SUB_CYCLE
-
-    cycles = year // YEARS_IN_CYCLE
-    year -= cycles * YEARS_IN_CYCLE
-    ordinal_date += cycles * DAYS_IN_CYCLE
+    ordinal_date = full_cycles * 107_016 + sub_cycles * 34_698 + cycles * 2_922
 
     #
     # The first year of the cycle is always short
     #
-    if year >= 1:
-        ordinal_date += DAYS_IN_SHORT_YEAR
-        year -= 1
+    if years:
+        ordinal_date += 360 + (years - 1) * 366
 
-    ordinal_date += year * DAYS_IN_LONG_YEAR
-
-    ordinal_date += LEAP_EPOCH_TIME
-
-    # return SezimalInteger(ordinal_date)
-    return Sezimal(ordinal_date)
+    return ordinal_date + _LEAP_EPOCH
 
 
 def ordinal_date_to_year_month_day(ordinal_date: SezimalInteger | Sezimal) -> (SezimalInteger, SezimalInteger, SezimalInteger, SezimalInteger, SezimalInteger, SezimalInteger):
     #
-    # First, we find the year corresponding to the ordinal date
+    # The time of the day makes no difference
     #
-    year = _ordinal_to_year(ordinal_date)
+    year, day_in_year = _ordinal_to_year_and_day_in_year(_to_int(ordinal_date))
+    month, day = divmod(day_in_year, 36)
 
-    #
-    # We remove all days prior to the start of the year
-    #
-    ordinal_date -= _year_to_ordinal_first_day(year)
-
-    day_in_year = SezimalInteger(ordinal_date)
-    week_in_year = day_in_year // 10
-
-    month = day_in_year // 100
-    day = day_in_year % 100
-
-    day_in_week = day % 10
-
-    return year, month, day, day_in_year, week_in_year, day_in_week
+    return (
+        SezimalInteger._from_int(year),
+        Sezimal._from_scaled(month),
+        Sezimal._from_scaled(day),
+        SezimalInteger._from_int(day_in_year),
+        Sezimal._from_scaled(day_in_year // 6),
+        Sezimal._from_scaled(day % 6),
+    )
 
 
 def year_month_day_to_ordinal_date(year, month, day) -> SezimalInteger | Sezimal:
-    ordinal_date = _year_to_ordinal_first_day(year)
-    ordinal_date += month * 100
-    ordinal_date += day
-    # return SezimalInteger(ordinal_date)
-    return Sezimal(ordinal_date)
+    ordinal_date = _year_to_ordinal_first_day(int(SezimalInteger(year)))
+    ordinal_date += int(SezimalInteger(month)) * 36
+
+    return Sezimal._from_scaled(ordinal_date) + day
 
 
 def year_week_weekday_to_ordinal_date(year, week, weekday) -> SezimalInteger:
-    ordinal_date = _year_to_ordinal_first_day(year)
-    ordinal_date += week * 10
-    ordinal_date += weekday
-    return SezimalInteger(ordinal_date)
+    ordinal_date = _year_to_ordinal_first_day(int(SezimalInteger(year)))
+    ordinal_date += int(SezimalInteger(week)) * 6
+    ordinal_date += int(SezimalInteger(weekday))
+
+    return SezimalInteger._from_int(ordinal_date)
 
 
 def mean_tropical_year(date):

@@ -41,6 +41,9 @@ from .sezimal_functions import *
 from .format_tokens import DATE_NUMBER_FORMAT_TOKENS, \
     YEAR_NUMBER_FORMAT_TOKENS, DATE_TEXT_FORMAT_TOKEN, \
     ISO_DATE_NUMBER_FORMAT_TOKENS
+from .sezimal_functions import _to_int, _is_leap, _days_before_year, \
+    _day_in_year_fields, _ordinal_to_year_and_day_in_year, \
+    _DAYS_BEFORE_MONTH, _ISO_YEAR_DIFF
 from .dcc_functions import \
     ordinal_date_to_year_month_day as ordinal_date_to_dcc_year_month_day
 
@@ -69,7 +72,7 @@ class SezimalDate:
         '_is_leap', '_ordinal_date', '_weekday',
         '_day_in_year', '_day_in_week', '_week_in_year',
         '_quarter', '_day_in_quarter', '_week_in_quarter', '_month_in_quarter',
-        '_dcc_date'
+        '_dcc'
     )
 
     def __new__(
@@ -95,39 +98,52 @@ class SezimalDate:
 
         check_date_fields(year, month, day)
 
+        year_int = _to_int(year) - _ISO_YEAR_DIFF
+        day_in_year = _DAYS_BEFORE_MONTH[_to_int(month)] + _to_int(day)
+
+        return cls._from_fields(year, month, day, year_int, day_in_year, _day_in_year_fields(day_in_year))
+
+    @classmethod
+    def _from_fields(cls, year: SezimalInteger, month: SezimalInteger, day: SezimalInteger, year_int: int, day_in_year: int, fields: tuple[int, int, int, int, int, int, int]) -> Self:
+        _, day_int, week_in_year, quarter, day_in_quarter, week_in_quarter, month_in_quarter = fields
+
+        ordinal_date = _days_before_year(year_int) + day_in_year
+
         self = object.__new__(cls)
         self._year = year
         self._month = month
         self._day = day
-        self._ordinal_date = year_month_day_to_ordinal(year, month, day)
-
-        y, m, d, diy, wiy, q, diq, wiq, miq = ordinal_to_year_month_day(self._ordinal_date)
-
-        self._day_in_year = diy
-        self._week_in_year = wiy
-        self._quarter = q
-        self._day_in_quarter = diq
-        self._week_in_quarter = wiq
-        self._month_in_quarter = miq
-
-        self._weekday = day % SezimalInteger(11)
-
-        if self._weekday == 0:
-            self._weekday = SezimalInteger(11)
-
+        self._ordinal_date = SezimalInteger._from_int(ordinal_date)
+        self._day_in_year = SezimalInteger._from_int(day_in_year)
+        self._week_in_year = SezimalInteger._from_int(week_in_year)
+        self._quarter = SezimalInteger._from_int(quarter)
+        self._day_in_quarter = SezimalInteger._from_int(day_in_quarter)
+        self._week_in_quarter = SezimalInteger._from_int(week_in_quarter)
+        self._month_in_quarter = SezimalInteger._from_int(month_in_quarter)
+        self._weekday = SezimalInteger._from_int((day_int - 1) % 7 + 1)
         self._hashcode = -1
-        self._is_leap = is_leap(year - ISO_YEAR_DIFF)
+        self._is_leap = _is_leap(year_int)
 
-        gregorian_date = ordinal_date_to_gregorian_year_month_day(int(self._ordinal_date.decimal))
+        gregorian_date = ordinal_date_to_gregorian_year_month_day(ordinal_date)
 
         if gregorian_date[0] >= 1 and gregorian_date[0] <= 9_999:
             self._gregorian_date = _datetime.date(*gregorian_date)
         else:
             self._gregorian_date = gregorian_date
 
-        self._dcc_date = ordinal_date_to_dcc_year_month_day(self._ordinal_date)
+        self._dcc = None
 
         return self
+
+    @property
+    def _dcc_date(self) -> tuple:
+        #
+        # Only calculated when needed
+        #
+        if self._dcc is None:
+            self._dcc = ordinal_date_to_dcc_year_month_day(self._ordinal_date)
+
+        return self._dcc
 
     # Additional constructors
 
@@ -156,9 +172,19 @@ class SezimalDate:
 
     @classmethod
     def from_ordinal_date(cls, ordinal_date) -> Self:
-        ordinal_date = SezimalInteger(ordinal_date)
-        y, m, d, *x = ordinal_to_year_month_day(ordinal_date)
-        return cls(y, m, d)
+        return cls._from_ordinal_int(int(SezimalInteger(ordinal_date)))
+
+    @classmethod
+    def _from_ordinal_int(cls, ordinal_date: int) -> Self:
+        year, day_in_year = _ordinal_to_year_and_day_in_year(ordinal_date)
+        fields = _day_in_year_fields(day_in_year)
+
+        return cls._from_fields(
+            SezimalInteger._from_int(year + _ISO_YEAR_DIFF),
+            SezimalInteger._from_int(fields[0]),
+            SezimalInteger._from_int(fields[1]),
+            year, day_in_year, fields,
+        )
 
     @classmethod
     def from_iso_format(cls, date_string) -> Self:
@@ -495,10 +521,11 @@ class SezimalDate:
         #
         # Let’s deal first with the numeric formats
         #
-        for regex, token, base, zero, character, value_name, \
-            size, size_niftimal, size_decimal in DATE_NUMBER_FORMAT_TOKENS:
-            if not regex.findall(fmt):
-                continue
+        position = -1
+
+        while (position := DATE_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+            regex, token, base, zero, character, value_name, \
+                size, size_niftimal, size_decimal = DATE_NUMBER_FORMAT_TOKENS[position]
 
             if base in ['@', '@!', 'Z']:
                 value = self._apply_number_format(token, value_name, size_niftimal, locale)
@@ -515,9 +542,10 @@ class SezimalDate:
         #
         # Formatted year number
         #
-        for regex, token, base, separator, character, value_name in YEAR_NUMBER_FORMAT_TOKENS:
-            if not regex.findall(fmt):
-                continue
+        position = -1
+
+        while (position := YEAR_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+            regex, token, base, separator, character, value_name = YEAR_NUMBER_FORMAT_TOKENS[position]
 
             year = getattr(self, value_name, 0)
 
@@ -669,10 +697,11 @@ class SezimalDate:
                 else:
                     fmt = fmt.replace('%h+', '')
 
-            for regex, token, base, zero, character, value_name, \
-                size_decimal, size_niftimal, size_sezimal in ISO_DATE_NUMBER_FORMAT_TOKENS:
-                if not regex.findall(fmt):
-                    continue
+            position = -1
+
+            while (position := ISO_DATE_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+                regex, token, base, zero, character, value_name, \
+                    size_decimal, size_niftimal, size_sezimal = ISO_DATE_NUMBER_FORMAT_TOKENS[position]
 
                 if token.endswith('y'):
                     token = token[0:-1] + '>y'

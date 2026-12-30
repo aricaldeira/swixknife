@@ -1,9 +1,7 @@
 
 import json
-import pathlib
 import urllib
 import uuid
-import threading
 
 from flask import redirect, Response, request, render_template, jsonify
 from main import app, sitemapper, sezimal_render_template
@@ -27,8 +25,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from watchface import watchface
-
-EVENTS_CACHE = SezimalDictionary({})
 
 
 def _calendar_context(locale, date=None, gray_scale=False):
@@ -531,7 +527,7 @@ class SezimalEvent:
     ):
         if not date:
             self.date = SezimalDate.today()
-        elif type(date) == SezimalDate:
+        elif type(date) in (SezimalDate, SezimalDateTime):
             self.date = date
         else:
             if ' ' in date:
@@ -563,11 +559,7 @@ class SezimalEvent:
         else:
             self.finish_time = SezimalTime(finish_time)
 
-        if not id:
-            number = int(SezimalDateTime.now('UTC').format('#>y#dY#u#p#a'))
-            self.id = str(uuid.uuid1(node=number, clock_seq=number))
-        else:
-            self.id = id
+        self._id = id
 
         self.obs = obs
 
@@ -576,6 +568,17 @@ class SezimalEvent:
 
     def __str__(self):
         return self.__repr__()
+
+    @property
+    def id(self) -> str:
+        #
+        # Most events are only displayed, and never need an id
+        #
+        if not self._id:
+            number = int(SezimalDateTime.now('UTC').format('#>y#dY#u#p#a'))
+            self._id = str(uuid.uuid1(node=number, clock_seq=number))
+
+        return self._id
 
     @property
     def daily_view(self):
@@ -641,43 +644,6 @@ class SezimalEvent:
         return ''
 
 
-def _write_calendar_cache(locale: str, cache_key: str, events: SezimalDictionary) -> None:
-    if locale == 'bz':
-        locale = 'bz-BR'
-
-    file_path = pathlib.Path.home().joinpath(f'.sezimal/{locale}/')
-    file_path.mkdir(parents=True, exist_ok=True)
-    file_path = file_path.joinpath(f"{cache_key.replace('|', '_').replace('/', '_')}.json")
-
-    text = str(events)
-
-    for i in range(0, 62):
-        text = text.replace(f" == Decimal('{i}')", '')
-
-    open(file_path, 'w').write(text)
-
-
-def _read_calendar_cache(locale: str, cache_key: str, only_check: bool = False) -> SezimalDictionary | None | bool:
-    if locale == 'bz':
-        locale = 'bz-BR'
-
-    file_path = pathlib.Path.home().joinpath(
-        f".sezimal/{locale}/{cache_key.replace('|', '_').replace('/', '_')}.json"
-    )
-
-    if not file_path.is_file():
-        return False
-
-    if only_check:
-        return True
-
-    text = open(file_path, 'r').read()
-
-    text = text.replace(''' == Decimal('-0')''', '')
-
-    return eval(text)
-
-
 def _limit_holidays(events, show_holidays):
     if (not show_holidays) or (not events) or type(events) == bool:
         return events
@@ -732,60 +698,7 @@ def _limit_holidays(events, show_holidays):
     return limited_events
 
 
-def _calendar_events(locale, year, context, only_check: bool = False):
-    if locale.calendar_displayed == 'SYM':
-        if year >= 0:
-            cache_key = 'SYM+' + str(year)
-        else:
-            cache_key = 'SYM' + str(year)
-
-    elif locale.calendar_displayed == 'ISO':
-        if year >= 0:
-            cache_key = 'ISO+' + str(year)
-        else:
-            cache_key = 'ISO' + str(year)
-
-    elif locale.calendar_displayed == 'DCC':
-        if year >= 0:
-            cache_key = 'DCC+' + str(year)
-        else:
-            cache_key = 'DCC' + str(year)
-
-    cache_key += '|' + locale.LANGUAGE_TAG
-    cache_key += '|' + locale.DEFAULT_TIME_ZONE
-    cache_key += '|' + locale.DEFAULT_HEMISPHERE
-
-    if locale.base == 14:
-        if locale.HOUR_FORMAT == '12h' and getattr(locale, 'ORIGINAL_HOUR_FORMAT', '24h') == '12h':
-            cache_key += '|12h'
-        else:
-            cache_key += '|24h'
-    else:
-        cache_key += '|24h'
-
-    cache_key += '|' + str(locale.base) + locale.format_token
-
-    if cache_key in EVENTS_CACHE:
-        show_holidays = getattr(locale, 'SHOW_HOLIDAYS', 'ISO') or 'ISO'
-
-        ck = cache_key + '|' + show_holidays
-
-        if ck in EVENTS_CACHE:
-            return EVENTS_CACHE[ck]
-
-        EVENTS_CACHE[ck] = _limit_holidays(EVENTS_CACHE[cache_key], show_holidays)
-
-        return EVENTS_CACHE[ck]
-
-    cache = _read_calendar_cache(locale.LANGUAGE_TAG, cache_key, only_check=only_check)
-
-    if cache:
-        EVENTS_CACHE[cache_key] = cache
-
-        return _calendar_events(locale, year, context, only_check)
-
-    events = SezimalDictionary({})
-
+def _calendar_events(locale, year, context):
     all_events = []
 
     if locale.calendar_displayed == 'SYM':
@@ -797,12 +710,11 @@ def _calendar_events(locale, year, context, only_check: bool = False):
     all_events += locale.ISLAMIC_HOLIDAYS
     all_events += locale.SPIRITIST_HOLIDAYS
 
+    events = SezimalDictionary({})
+
     _process_events_list(all_events, events, locale.calendar_displayed, year, locale, context)
 
-    EVENTS_CACHE[cache_key] = events
-    _write_calendar_cache(locale.LANGUAGE_TAG, cache_key, events)
-
-    return _calendar_events(locale, year, context, only_check)
+    return _limit_holidays(events, getattr(locale, 'SHOW_HOLIDAYS', 'ISO') or 'ISO')
 
 
 def _process_events_list(all_events, events, calendar, year, locale, context):
@@ -815,9 +727,20 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
         years = year - 1, year, year + 1
 
     #
+    # Seasons and moon phases are listed by the year on the Symmetric calendar;
+    # DCC years start around March, and end on the next year
+    #
+    if calendar == 'SYM':
+        sun_moon_years = year,
+    elif calendar == 'DCC':
+        sun_moon_years = year, year + 1
+    else:
+        sun_moon_years = years
+
+    #
     # First the Seasons
     #
-    for reference_year in years:
+    for reference_year in sun_moon_years:
         seasons = list_sun_moon(reference_year, time_zone=locale.DEFAULT_TIME_ZONE, only_sun=True, only_four=False)
 
         for event_date, _, season_name in seasons:
@@ -834,18 +757,16 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
             event_emoji = event_date.format(f'#@{locale.DEFAULT_HEMISPHERE}S', locale)
             event_name = event_date.format(f'#{locale.DEFAULT_HEMISPHERE}S ({locale.SHORT_TIME_FORMAT})', locale)
 
-            event = SezimalEvent()
+            event = SezimalEvent(date=event_date)
             event.origin = 'ISO-' + str(event_date.gregorian_date)
             event.emoji = event_emoji
             event.name = event_name
-            event.date = event_date
             event.obs = season_name
 
-            event_sym = SezimalEvent()
+            event_sym = SezimalEvent(date=event_date)
             event_sym.origin = 'SYM+' + str(event_date)
             event_sym.emoji = event_emoji
             event_sym.name = event_name
-            event_sym.date = event_date
             event_sym.obs = season_name
 
             if calendar == 'SYM':
@@ -883,7 +804,7 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
     #
     # Second, Moon Phases
     #
-    for reference_year in years:
+    for reference_year in sun_moon_years:
         phases = list_sun_moon(reference_year, time_zone=locale.DEFAULT_TIME_ZONE, only_moon=True, only_four=False)
 
         for event_date, _, phase_name in phases:
@@ -900,7 +821,7 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
             event_emoji = event_date.format(f'#@{locale.DEFAULT_HEMISPHERE}L', locale)
             event_name = event_date.format(f'#{locale.DEFAULT_HEMISPHERE}L ({locale.SHORT_TIME_FORMAT})', locale)
 
-            event = SezimalEvent()
+            event = SezimalEvent(date=event_date)
 
             if calendar == 'SYM':
                 event.origin = 'SYM+' + str(event_date)
@@ -909,7 +830,6 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
 
             event.emoji = event_emoji
             event.name = event_name
-            event.date = event_date
             event.obs = phase_name
 
             if calendar == 'SYM':
@@ -1016,11 +936,10 @@ def _process_events_list(all_events, events, calendar, year, locale, context):
                 event_name = event_name.replace('%m', str(event_month).zfill(2))
                 event_name = event_name.replace('%d', str(event_day).zfill(2))
 
-            event = SezimalEvent()
+            event = SezimalEvent(date=event_date)
             event.origin = event_origin
             event.emoji = event_emoji.replace('🕇️', '✝️').replace('🕆', '✝️')
             event.name = event_name
-            event.date = event_date
 
             if calendar == 'SYM':
                 if event.date.month not in events:
@@ -2314,822 +2233,3 @@ def sezimal_day_count_calendar_bz_route() -> Response:
         'calendar_bz.html',
         **context,
     )
-
-
-def _create_store_events(itens: list = None, year_range: list = None, bases: list = None, hemisphere=None):
-    if year_range is None:
-        # year_range = (213_000, 214_001)
-        year_range = (213_220, 213_211, -1)
-
-    if itens is None:
-        itens = (
-        'en-US|America/Chicago',
-        'en-US|America/Los_Angeles',
-        'en-US|America/New_York',
-        'en-US|America/Denver',
-        'en-US|Pacific/Honolulu',
-        'en-US|America/Anchorage',
-
-        'en-CA|America/Toronto',
-
-        # 'en-AU|Australia/Adelaide',
-        # 'en-AU|Australia/Sydney',
-        # 'en-AU|Australia/Brisbane',
-
-        # 'en-GB|Europe/London',
-        # 'en-IE|Europe/Dublin',
-        # 'en-IL|Asia/Jerusalem',
-        # 'en-IN|Asia/Kolkata',
-        # 'en-MY|Asia/Kuala_Lumpur',
-        #
-        # 'fr-CA|America/Montreal',
-        # 'fr-FR|Europe/Paris',
-        #
-        # 'pt-PT|Europe/Lisbon',
-        # 'it-IT|Europe/Rome',
-        # 'de-DE|Europe/Berlin',
-        # 'es-ES|Europe/Madrid',
-        #
-        # 'es-MX|America/Mexico_City',
-        #
-        # 'es-US|America/Chicago',
-        # 'es-US|America/Denver',
-        # 'es-US|Pacific/Honolulu',
-        # 'es-US|America/Los_Angeles',
-        # 'es-US|America/New_York',
-        # 'es-US|America/Anchorage',
-        #
-        # 'eo-US|America/Chicago',
-        # 'eo-US|America/Denver',
-        # 'eo-US|Pacific/Honolulu',
-        # 'eo-US|America/Los_Angeles',
-        # 'eo-US|America/New_York',
-        # 'eo-US|America/Anchorage',
-        #
-        # 'eo-AU|Australia/Adelaide',
-        # 'eo-AU|Australia/Sydney',
-        # 'eo-AU|Australia/Brisbane',
-        #
-        # 'eo-CA|America/Toronto',
-        #
-        # 'ja-JP|Asia/Tokyo',
-        # 'eo-JP|Asia/Tokyo',
-        #
-        # 'tr-TR|Asia/Istanbul',
-        # 'eo-TR|Asia/Istanbul',
-        #
-        # 'ro|Europe/Bucharest',
-        # 'uk|Europe/Kiev',
-    )
-
-    if bases is None:
-        bases = (10, 14, 20)
-
-    for item in itens:
-        loc, tz = item.split('|')
-
-        if tz and tz in TIME_ZONE_EQUIVALENCE:
-            tz = TIME_ZONE_EQUIVALENCE[tz]
-
-        #
-        # DCC is only sezimal
-        #
-        if 10 in bases:
-            base = 10
-            locale = sezimal_locale(loc)
-            locale.base = base
-            locale.DEFAULT_TIME_ZONE = tz
-            locale.format_token = ''
-            locale.ISO_TIME_FORMAT = '%H:%M:%S'
-            locale.HOUR_FORMAT = '24h'
-
-            if hemisphere:
-                locale.DEFAULT_HEMISPHERE = hemisphere
-
-            for year in SezimalRange(*year_range):
-                locale.calendar_displayed = 'DCC'
-                locale.format_token = ''
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'DCC', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'DCC'
-                locale.format_token = '!'
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'DCC 󱸀󱸁󱸂󱸃󱸄󱸅', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'DCC'
-                locale.format_token = 'c'
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'ADC', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'DCC'
-                locale.format_token = 'c!'
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'ADC 󱸀󱸁󱸂󱸃󱸄󱸅', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'SYM'
-                locale.format_token = ''
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'SYM', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'SYM'
-                locale.format_token = '!'
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, year, base, 'SYM 󱸀󱸁󱸂󱸃󱸄󱸅', locale.format_token)
-                _calendar_events(locale, year, context, only_check=True)
-
-                locale.calendar_displayed = 'ISO'
-                locale.format_token = ''
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, (year - 200_000).decimal, base, 'ISO', locale.format_token)
-                _calendar_events(locale, (year - 200_000).decimal, context, only_check=True)
-
-                locale.calendar_displayed = 'ISO'
-                locale.format_token = '!'
-                context = {
-                    'base': locale.base,
-                    'format_token': locale.format_token,
-                }
-                print('vai fazer', item, (year - 200_000).decimal, base, 'ISO 󱸀󱸁󱸂󱸃󱸄󱸅', locale.format_token)
-                _calendar_events(locale, (year - 200_000).decimal, context, only_check=True)
-
-        if bases == (10,):
-            continue
-
-        bases = tuple(b for b in bases if b != 10)
-
-        for calendar in ('SYM', 'ISO', 'DCC', 'ADC'):
-            locale = sezimal_locale(loc)
-            locale.DEFAULT_TIME_ZONE = tz
-
-            if hemisphere:
-                locale.DEFAULT_HEMISPHERE = hemisphere
-
-            for base in bases:
-                locale.base = base
-
-                if base == 14:
-                    hour_formats = ('24h', '12h')
-                else:
-                    hour_formats = ('24h',)
-
-                for year in SezimalRange(*year_range):
-                    # if base == 10:
-                    #     locale.format_token = ''
-                    #     locale.HOUR_FORMAT = '24h'
-
-                    for hour_format in hour_formats:
-                        if base == 14:
-                            locale = sezimal_locale(loc)
-                            locale.DEFAULT_TIME_ZONE = tz
-                            locale.calendar_displayed = 'DCC' if calendar == 'ADC' else calendar
-                            locale.base = base
-                            locale.format_token = 'c9' if calendar == 'ADC' else '9'
-                            locale.to_decimal_base()
-
-                            if hemisphere:
-                                locale.DEFAULT_HEMISPHERE = hemisphere
-
-                        elif base == 20:
-                            locale = sezimal_locale(loc)
-                            locale.DEFAULT_TIME_ZONE = tz
-                            locale.calendar_displayed = 'DCC' if calendar == 'ADC' else calendar
-                            locale.base = base
-                            locale.format_token = 'c↋' if calendar == 'ADC' else '↋'
-                            locale.to_dozenal_base()
-
-                            if hemisphere:
-                                locale.DEFAULT_HEMISPHERE = hemisphere
-
-                        locale.HOUR_FORMAT = hour_format
-
-                        if hour_format == '24h':
-                            locale.ISO_TIME_FORMAT = '%H:%M:%S'
-
-                        context = {
-                            'base': locale.base,
-                            'format_token': locale.format_token,
-                        }
-
-                        print('vai fazer', item, year, base, calendar, locale.format_token)
-                        if calendar == 'ISO':
-                            _calendar_events(locale, (year - 200_000).decimal, context, only_check=True)
-
-                            if locale.ISO_TIME_FORMAT[:2] == '%I':
-                                locale.ISO_TIME_FORMAT = '%H:%M:%S'
-                                locale.HOUR_FORMAT = '24h'
-                                _calendar_events(locale, (year - 200_000).decimal, context, only_check=True)
-
-                        else:
-                            _calendar_events(locale, year, context, only_check=True)
-
-                            if locale.ISO_TIME_FORMAT[:2] == '%I':
-                                locale.ISO_TIME_FORMAT = '%H:%M:%S'
-                                locale.HOUR_FORMAT = '24h'
-                                _calendar_events(locale, year, context, only_check=True)
-
-
-def _create_store_events_br():
-    # year_range = (213_000, 214_001)
-    year_range = (213_222, 213_155, -1)
-
-    for locale in (
-        'pt-BR',
-        'bz-BR',
-        'en-BR',
-        'eo-BR',
-        'en-Shaw-BR',
-    ):
-        for tz in (
-            'America/Sao_Paulo',
-
-#             'GPM/GPM-03',
-#             'GPM/NT-03',
-#             'GPM/MT-03',
-#
-#             'SPM/SPM-0340',
-#             'SPM/NT-0340',
-#             'SPM/MT-0340',
-#
-#             'SPM/SPM-0350',
-#             'SPM/NT-0350',
-#             'SPM/MT-0350',
-#
-#             'SPM/SPM-04',
-#             'SPM/NT-04',
-#             'SPM/MT-04',
-#
-#             'UTC',
-#             'SPM/SPM',
-        ):
-            itens = [locale + '|' + tz]
-
-            bases = (10,)
-            _create_store_events(itens, year_range, bases)
-
-            bases = (14,)
-            _create_store_events(itens, year_range, bases)
-
-            bases = (20,)
-            _create_store_events(itens, year_range, bases)
-
-
-def _create_store_events_en():
-    # year_range = (213_000, 214_001)
-    year_range = (213_220, 213_205, -1)
-
-    LOCALE_TIME_ZONE = {
-        # 'iso': [],
-        # 'en-IN': [
-        #     'Asia/Kolkata',
-        #     # 'SPM/SPM+05',
-        # ],
-        # 'en-GB': [
-            # 'Europe/London',
-            # 'Asia/Kolkata',
-            # 'SPM/SPM+05',
-            # 'Europe/Berlin',
-            # 'Asia/Singapore',
-        # ],
-        # 'en-Shaw-GB': [
-        #     'Europe/London',
-        # ],
-        # 'en-US': [
-            # 'UTC',
-            # 'America/Chicago',
-            # 'America/Los_Angeles',
-            # 'America/New_York',
-            # 'America/Phoenix',
-            # 'US/Central',
-
-            # 'America/Vancouver',
-            # 'Europe/Amsterdam',
-            # 'Asia/Singapore',
-            # 'Asia/Ulaanbaatar',
-            # 'Atlantic/Reykjavik',
-
-            # 'America/Adak',
-            # 'America/Anchorage',
-            # 'America/Boise',
-            # 'America/Chicago',
-            # 'America/Denver',
-            # 'America/Detroit',
-            # 'America/Indianapolis',
-            # # 'America/Indiana/Indianapolis',
-            # # 'America/Indiana/Knox',
-            # # 'America/Indiana/Marengo',
-            # # 'America/Indiana/Petersburg',
-            # # 'America/Indiana/Tell_City',
-            # # 'America/Indiana/Vevay',
-            # # 'America/Indiana/Vincennes',
-            # # 'America/Indiana/Winamac',
-            # 'America/Juneau',
-            # # 'America/Kentucky/Louisville',
-            # # 'America/Kentucky/Monticello',
-            # 'America/Knox_IN',
-            # 'America/Los_Angeles',
-            # 'America/Louisville',
-            # 'America/Menominee',
-            # 'America/Metlakatla',
-            # 'America/New_York',
-            # 'America/Nome',
-            # # 'America/North_Dakota/Beulah',
-            # # 'America/North_Dakota/Center',
-            # # 'America/North_Dakota/New_Salem',
-            # 'America/Phoenix',
-            # 'America/Sitka',
-            # 'America/Yakutat',
-            # 'Pacific/Honolulu',
-            # 'US/Central',
-        # ],
-        # 'en-Shaw-US': [
-        #     'UTC',
-        #     'America/Chicago',
-        #     'America/Los_Angeles',
-        #     'America/New_York',
-        #     'America/Phoenix',
-        #     'US/Central',
-        # ],
-        # 'eo-US': [
-        #     'UTC',
-        #     'America/Chicago',
-        #     'America/Los_Angeles',
-        #     'America/New_York',
-        #     'America/Phoenix',
-        #     'US/Central',
-        # ],
-        # 'es-US': [
-        #     'America/Chicago',
-        #     'America/Los_Angeles',
-        #     'America/New_York',
-        #     'America/Phoenix',
-        #     'US/Central',
-        # ],
-        # 'en-CA': [
-        #     'America/Atikokan',
-        #     'America/Blanc-Sablon',
-        #     'America/Cambridge_Bay',
-        #     'America/Coral_Harbour',
-        #     'America/Creston',
-        #     'America/Dawson',
-        #     'America/Dawson_Creek',
-        #     'America/Edmonton',
-        #     'America/Fort_Nelson',
-        #     'America/Glace_Bay',
-        #     'America/Halifax',
-        #     'America/Inuvik',
-        #     'America/Iqaluit',
-        #     'America/Moncton',
-        #     'America/Montreal',
-        #     'America/Nipigon',
-        #     'America/Pangnirtung',
-        #     'America/Rainy_River',
-        #     'America/Rankin_Inlet',
-        #     'America/Regina',
-        #     'America/Resolute',
-        #     'America/St_Johns',
-        #     'America/Swift_Current',
-        #     'America/Thunder_Bay',
-        #     'America/Toronto',
-        #     'America/Vancouver',
-        #     'America/Whitehorse',
-        #     'America/Winnipeg',
-        #     'America/Yellowknife',
-        # ],
-        # 'en-Shaw-CA': [
-        #     'America/Toronto',
-        #     'America/Vancouver',
-        # ],
-        # 'fr-CA': [
-        #     'America/Montreal',
-        # ],
-        # 'eo-CA': [
-            # 'America/Toronto',
-            # 'America/Vancouver',
-            # 'America/Montreal',
-        # ],
-        'en-AU': [
-            'Australia/Brisbane',
-            'Australia/Melbourne',
-            'Australia/Perth',
-            'Australia/Sydney',
-        #     'Antarctica/Macquarie',
-        #     'Australia/Adelaide',
-        #     'Australia/Broken_Hill',
-        #     'Australia/Darwin',
-        #     'Australia/Eucla',
-        #     'Australia/Hobart',
-        #     'Australia/Lindeman',
-        #     'Australia/Lord_Howe',
-        ],
-        'en-Shaw-AU': [
-            'Australia/Brisbane',
-            'Australia/Melbourne',
-            'Australia/Perth',
-            'Australia/Sydney',
-        ],
-        'eo-AU': [
-            'Australia/Brisbane',
-            'Australia/Melbourne',
-            'Australia/Perth',
-            'Australia/Sydney',
-        ],
-        # 'en-IE': [
-        #     'Europe/Dublin',
-        # ],
-        # 'en-Shaw-IE': [
-        #     'Europe/Dublin',
-        # ],
-        # 'en-IL': [
-        #     'Asia/Jerusalem',
-        # ],
-        # 'uk': [
-        #     'Europe/Kyiv',
-        # ],
-        # 'tr': [
-        #     'Europe/Istanbul',
-        # ],
-        # 'eo-TR': [
-        #     'Europe/Istanbul',
-        # ],
-        # 'de-DE': [
-        #     'Europe/Berlin',
-        # ],
-        # 'fr-FR': [
-        #     'Europe/Paris',
-        # ],
-        # 'it-IT': [
-        #     'Europe/Rome',
-        # ],
-        # 'es-ES': [
-        #     'Europe/Madrid',
-        # ],
-        # 'zh-CN': [
-        #     'Asia/Shanghai',
-        # ],
-        # 'ko': [
-        #     'Asia/Seoul',
-        # ],
-        # 'ja': [
-        #     'Asia/Tokyo',
-        # ],
-        # 'vi': [
-        #     'Asia/Ho_Chi_Minh',
-        # ],
-        # 'ro': [
-        #     'Europe/Bucharest',
-        # ],
-        'ru': [
-            'Europe/Moscow',
-            'Asia/Yekaterinburg',
-            'Asia/Krasnoyarsk',
-            'Asia/Novosibirsk',
-            'Asia/Tomsk',
-            'Europe/Samara',
-            'Asia/Omsk',
-
-            # 'Europe/Kaliningrad',
-            # 'Europe/Simferopol',
-            # 'Europe/Kirov',
-            # 'Europe/Volgograd',
-            # 'Europe/Astrakhan',
-            # 'Europe/Saratov',
-            # 'Europe/Ulyanovsk',
-            # 'Asia/Barnaul',
-            # 'Asia/Novokuznetsk',
-            # 'Asia/Irkutsk',
-            # 'Asia/Chita',
-            # 'Asia/Yakutsk',
-            # 'Asia/Khandyga',
-            # 'Asia/Vladivostok',
-            # 'Asia/Ust-Nera',
-            # 'Asia/Magadan',
-            # 'Asia/Sakhalin',
-            # 'Asia/Srednekolymsk',
-            # 'Asia/Kamchatka',
-            # 'Asia/Anadyr',
-        ],
-        # 'pl': [
-        #     'Europe/Warsaw',
-        # ],
-        # 'gr': [
-        #     'Europe/Athens',
-        # ],
-        # 'de': [
-        #     'Europe/Berlin',
-        #     'Europe/Vienna',
-        #     'Europe/Zurich',
-        # ],
-        # 'fr': [
-        #     'Europe/Paris',
-        #     'America/Montreal',
-        #     'Europe/Zurich',
-        # ],
-        # 'it': [
-        #     'Europe/Rome',
-        #     'Europe/Zurich',
-        # ],
-    }
-
-    for locale in LOCALE_TIME_ZONE:
-        for tz in LOCALE_TIME_ZONE[locale]: # + ['UTC', 'SPM/SPM']:
-            itens = [locale + '|' + tz]
-
-            if 'AU' in locale:
-                hemisphere = 'S'
-            else:
-                hemisphere = 'N'
-
-            bases = (10,)
-            _create_store_events(itens, year_range, bases, hemisphere)
-
-            bases = (14,)
-            _create_store_events(itens, year_range, bases, hemisphere)
-
-            bases = (20,)
-            _create_store_events(itens, year_range, bases, hemisphere)
-
-
-def _preload_calendars(locales=[], bases=[]):
-    LOCALE_TIME_ZONE = {
-        'pt-BR': [
-            'GPM/GPM-03', # 'GPM/NT-03', # 'GPM/MT-03',
-            # 'SPM/SPM-0340', # 'SPM/NT-0340', # 'SPM/MT-0340',
-        ],
-        'bz-BR': [
-            'GPM/GPM-03', # 'GPM/NT-03', # 'GPM/MT-03',
-            # 'SPM/SPM-0340', # 'SPM/NT-0340', # 'SPM/MT-0340',
-        ],
-        'en-BR': [
-            'GPM/GPM-03', # 'GPM/NT-03', # 'GPM/MT-03',
-            # 'SPM/SPM-0340', # 'SPM/NT-0340', # 'SPM/MT-0340',
-        ],
-        'en-Shaw-BR': [
-            'GPM/GPM-03', # 'GPM/NT-03', # 'GPM/MT-03',
-            # 'SPM/SPM-0340', # 'SPM/NT-0340', # 'SPM/MT-0340',
-        ],
-        'eo-BR': [
-            'GPM/GPM-03', # 'GPM/NT-03', # 'GPM/MT-03',
-            # 'SPM/SPM-0340', 'SPM/NT-0340', # 'SPM/MT-0340',
-        ],
-        'en-US': [
-            'America/Chicago',
-            # 'America/Denver',
-            'America/Los_Angeles',
-            'America/Phoenix',
-            # 'US/Central',
-            'Asia/Kolkata',
-            # 'SPM/SPM+05',
-        ],
-        'en-Shaw-US': [
-            'America/Chicago',
-            # 'America/Denver',
-            'America/Los_Angeles',
-            'America/Phoenix',
-            # 'US/Central',
-        ],
-        # 'es-US': [
-        #     'America/Chicago',
-        #     # 'America/Denver',
-        #     'America/Los_Angeles',
-        #     # 'America/Phoenix',
-        #     # 'US/Central',
-        # ],
-        'eo-US': [
-            'America/Chicago',
-            # 'America/Denver',
-            'America/Los_Angeles',
-            'America/Phoenix',
-            # 'US/Central',
-        ],
-        'en-CA': [
-            # 'America/Edmonton',
-            # 'America/Montreal',
-            # 'America/Vancouver',
-            # 'America/Winnipeg',
-        ],
-        'en-Shaw-CA': [
-            # 'America/Edmonton',
-            # 'America/Montreal',
-            # 'America/Vancouver',
-            # 'America/Winnipeg',
-        ],
-        'eo-CA': [
-            # 'America/Edmonton',
-            # 'America/Montreal',
-            # 'America/Vancouver',
-            # 'America/Winnipeg',
-        ],
-        'en-AU': [
-            # 'Australia/Adelaide',
-            'Australia/Brisbane',
-            # 'Australia/Melbourne',
-            'Australia/Perth',
-        ],
-        'en-Shaw-AU': [
-            # 'Australia/Adelaide',
-            'Australia/Brisbane',
-            # 'Australia/Melbourne',
-            'Australia/Perth',
-        ],
-        'eo-AU': [
-            # 'Australia/Adelaide',
-            'Australia/Brisbane',
-            # 'Australia/Melbourne',
-            'Australia/Perth',
-        ],
-        'en-IN': [
-            # 'SPM/SPM+05',
-        ],
-        'en-GB': [
-            'Asia/Kolkata',
-            'Australia/Perth',
-            # 'SPM/SPM+05',
-        ],
-        'en-Shaw-GB': [
-        ],
-        # 'en-IE': [],
-        # 'en-IL': [],
-        # 'zh-CN': [],
-        # 'uk': [],
-        'ru': [
-            'Asia/Tomsk',
-        ],
-    }
-
-    if not locales:
-        locales = LOCALE_TIME_ZONE.keys()
-
-    for year_diff in (0,):  # (0, 1, -1):
-    # for year_diff in (0, 1, -1):
-        for locale_code in locales:
-            sym_year = SezimalDate.today().year + year_diff
-            dcc_year = SezimalDate.today().dcc_year + year_diff
-            iso_year = SezimalDate.today().gregorian_date.year + year_diff
-
-            locale = _prepare_locale_from_cookie(locale_code)
-            time_zones = [locale.DEFAULT_TIME_ZONE] + LOCALE_TIME_ZONE[locale_code]
-
-            for time_zone in time_zones:
-                if time_zone in TIME_ZONE_EQUIVALENCE:
-                    time_zone = TIME_ZONE_EQUIVALENCE[time_zone]
-
-                locale.DEFAULT_TIME_ZONE = time_zone
-
-                if not bases:
-                    bases = (10, 14, 20)
-
-                for base in bases:
-                    locale.base = base
-
-                    if locale_code in ['en-BR', 'en-US', 'en-Shaw-BR', 'en-Shaw-US']:
-                        hemispheres = ['S', 'N']
-                    else:
-                        hemispheres = [locale.DEFAULT_HEMISPHERE]
-
-                    for hemisphere in hemispheres:
-                        locale.DEFAULT_HEMISPHERE = hemisphere
-                        locale.calendar_displayed = 'SYM'
-
-                        if base == 10:
-                            locale.format_token = ''
-                        elif base == 14:
-                            locale.format_token = '9'
-                        elif base == 20:
-                            locale.format_token = '↋'
-
-                        print(iso_year, locale_code, time_zone, base, hemisphere, 'SYM')
-                        _calendar_events(
-                            locale, sym_year, {
-                                'base': base,
-                                'format_token': locale.format_token,
-                                'hemisphere': locale.DEFAULT_HEMISPHERE,
-                            },
-                        )
-
-                        # if base == 10:
-                        #     locale.format_token = '!'
-                        #     print(iso_year, locale_code, time_zone, base, 'SYM 󱸀󱸁󱸂󱸃󱸄󱸅')
-                        #     _calendar_events(
-                        #         locale, sym_year, {
-                        #             'base': base,
-                        #             'format_token': locale.format_token,
-                        #             'hemisphere': locale.DEFAULT_HEMISPHERE,
-                        #         },
-                        #     )
-
-                        locale.calendar_displayed = 'DCC'
-
-                        if base == 10:
-                            locale.format_token = ''
-                        elif base == 14:
-                            locale.format_token = '9'
-                        elif base == 20:
-                            locale.format_token = '↋'
-
-                        print(iso_year, locale_code, time_zone, base, hemisphere, 'DCC')
-                        _calendar_events(
-                            locale, dcc_year, {
-                                'base': base,
-                                'format_token': locale.format_token,
-                                'hemisphere': locale.DEFAULT_HEMISPHERE,
-                            },
-                        )
-
-                        # if base == 10:
-                        #     locale.format_token = '!'
-                        #     print(iso_year, locale_code, time_zone, base, 'DCC 󱸀󱸁󱸂󱸃󱸄󱸅')
-                        #     _calendar_events(
-                        #         locale, dcc_year, {
-                        #             'base': base,
-                        #             'format_token': locale.format_token,
-                        #             'hemisphere': locale.DEFAULT_HEMISPHERE,
-                        #         },
-                        #     )
-
-                        locale.calendar_displayed = 'DCC'
-
-                        if base == 10:
-                            locale.format_token = 'c'
-                        elif base == 14:
-                            locale.format_token = 'c9'
-                        elif base == 20:
-                            locale.format_token = 'c↋'
-
-                        print(iso_year, locale_code, time_zone, base, hemisphere, 'ADC')
-                        _calendar_events(
-                            locale, dcc_year, {
-                                'base': base,
-                                'format_token': locale.format_token,
-                                'hemisphere': locale.DEFAULT_HEMISPHERE,
-                            },
-                        )
-
-                        # if base == 10:
-                        #     locale.format_token = 'c!'
-                        #     print(iso_year, locale_code, time_zone, base, 'ADC 󱸀󱸁󱸂󱸃󱸄󱸅')
-                        #     _calendar_events(
-                        #         locale, dcc_year, {
-                        #             'base': base,
-                        #             'format_token': locale.format_token,
-                        #             'hemisphere': locale.DEFAULT_HEMISPHERE,
-                        #         },
-                        #     )
-
-                        locale.calendar_displayed = 'ISO'
-
-                        if base == 10:
-                            locale.format_token = ''
-                        elif base == 14:
-                            locale.format_token = '9'
-                        elif base == 20:
-                            locale.format_token = '↋'
-
-                        print(iso_year, locale_code, time_zone, base, hemisphere, 'ISO')
-                        _calendar_events(
-                            locale, iso_year, {
-                                'base': base,
-                                'format_token': locale.format_token,
-                                'hemisphere': locale.DEFAULT_HEMISPHERE,
-                            },
-                        )
-
-                        # if base == 10:
-                        #     locale.format_token = '!'
-                        #     print(iso_year, locale_code, time_zone, base, 'ISO 󱸀󱸁󱸂󱸃󱸄󱸅')
-                        #     _calendar_events(
-                        #         locale, iso_year, {
-                        #             'base': base,
-                        #             'format_token': locale.format_token,
-                        #             'hemisphere': locale.DEFAULT_HEMISPHERE,
-                        #         },
-                        #     )
-
-# _preload_calendars(['pt-BR', 'bz-BR', 'en-BR', 'en-US', 'eo-BR', 'en-Shaw-BR', 'en-Shaw-US'])
-_preload_calendars()

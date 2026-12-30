@@ -29,6 +29,7 @@ from ..base import sezimal_format, sezimal_to_niftimal, default_to_sezimal_digit
     default_niftimal_to_niftimal_digits, \
     sezimal_to_dozenal, niftimal_to_sezimal, dozenal_to_sezimal, \
     decimal_to_sezimal
+from ..base._radix import divide_half_even as _divide_half_even
 from ..localization import sezimal_locale, DEFAULT_LOCALE, SezimalLocale
 from .sezimal_functions import *
 from .format_tokens import TIME_NUMBER_FORMAT_TOKENS, \
@@ -36,8 +37,17 @@ from .format_tokens import TIME_NUMBER_FORMAT_TOKENS, \
     DAY_FRACTION_FORMAT_TOKEN
 
 
+#
+# The smallest unit is the shaditiboda with 12 (sezimal: 20) places
+# after the agrima
+#
+_UNIT_PLACES = 12
+_UNITS_IN_DAY = 6 ** 18
+_MICROSECONDS_IN_DAY = 86_400_000_000
+
+
 class SezimalTime:
-    __slots__ = '_uta', '_posha', '_agrima', '_anuga', '_boda', '_shaditiboda', '_day', '_time_zone', '_total_agrimas', '_iso_time', '_time_zone_offset', '_dst_offset', '_time_zone_spm_offset', '_dst_spm_offset', '_base_gregorian_date'
+    __slots__ = '_uta', '_posha', '_agrima', '_anuga', '_boda', '_shaditiboda', '_day', '_time_zone', '_total_agrimas', '_iso_time', '_offsets', '_base_gregorian_date'
 
     def __new__(
         cls,
@@ -74,69 +84,62 @@ class SezimalTime:
 
             return cls.from_days(days, time_zone, base_gregorian_date)
 
-        day = Sezimal(day)
-        uta = Sezimal(uta)
-        posha = Sezimal(posha)
-        agrima = Sezimal(agrima)
-        anuga = Sezimal(anuga)
-        boda = Sezimal(boda)
-        shaditiboda = Sezimal(shaditiboda)
-
-        total_agrimas = day * 1_000_000
-        total_agrimas += uta * 10_000
-        total_agrimas += posha * 100
-        total_agrimas += agrima
-        total_agrimas += anuga / 100
-        total_agrimas += boda / 10_000
-        total_agrimas += (shaditiboda / 100_000_000) / 10_000
-
         #
         # Rounds to the smallest unit before splitting the units,
         # so that the rounding is carried over to the larger ones
         #
-        total_agrimas = round(Sezimal(total_agrimas), SezimalInteger('20'))
+        parts = []
+        places = 0
 
+        for value, exponent in (
+            (day, 6), (uta, 4), (posha, 2), (agrima, 0),
+            (anuga, -2), (boda, -4), (shaditiboda, -12),
+        ):
+            if type(value) == int and value == 0:
+                continue
+
+            value = Sezimal(value)
+            scaled = int(value._integer + value._fraction, 6) * value._sign
+            exponent += _UNIT_PLACES - value._precision
+            parts.append((scaled, exponent))
+            places = max(places, -exponent)
+
+        units = sum(scaled * 6 ** (exponent + places) for scaled, exponent in parts)
+
+        return cls._from_units(
+            _divide_half_even(units, 6 ** places),
+            time_zone, base_gregorian_date,
+        )
+
+    @classmethod
+    def _from_units(cls, units: int, time_zone: str | ZoneInfo = None, base_gregorian_date: str | _datetime.datetime | _datetime.date = None) -> Self:
+        #
+        # The units are the smallest ones, 1 day = 6 ** 18 units,
+        # as a Python’s integer, with its actual value
+        #
         self = object.__new__(cls)
 
-        self._day = SezimalInteger(0)
+        day, day_units = divmod(units, _UNITS_IN_DAY)
+        time, shaditiboda = divmod(day_units, 6 ** 8)
+        time, boda = divmod(time, 36)
+        time, anuga = divmod(time, 36)
+        time, agrima = divmod(time, 36)
+        uta, posha = divmod(time, 36)
 
-        while total_agrimas >= 1_000_000:
-            self._day += 1
-            total_agrimas -= 1_000_000
+        self._day = SezimalInteger._from_int(day)
+        self._uta = SezimalInteger._from_int(uta)
+        self._posha = SezimalInteger._from_int(posha)
+        self._agrima = SezimalInteger._from_int(agrima)
+        self._anuga = SezimalInteger._from_int(anuga)
+        self._boda = SezimalInteger._from_int(boda)
+        self._shaditiboda = Sezimal._from_scaled(shaditiboda)
 
-        while total_agrimas < 0:
-            total_agrimas += 1_000_000
-            self._day -= 1
+        #
+        # Only the places actually used
+        #
+        places = _UNIT_PLACES if shaditiboda else 4 if boda else 2 if anuga else 0
 
-        self._uta = SezimalInteger(total_agrimas // 10_000)
-        total_agrimas -= self._uta * 10_000
-
-        self._posha = SezimalInteger(total_agrimas // 100)
-        total_agrimas -= self._posha * 100
-
-        self._agrima = SezimalInteger(total_agrimas)
-        total_agrimas -= SezimalInteger(total_agrimas)
-
-        total_agrimas *= 100
-        self._anuga = SezimalInteger(total_agrimas)
-        total_agrimas -= self._anuga
-
-        total_agrimas *= 100
-        self._boda = SezimalInteger(total_agrimas)
-        total_agrimas -= self._boda
-
-        total_agrimas *= 100_000_000
-        self._shaditiboda = round(Sezimal(total_agrimas), 0)
-
-        total_agrimas = self._day * 1_000_000
-        total_agrimas += self._uta * 10_000
-        total_agrimas += self._posha * 100
-        total_agrimas += self._agrima
-        total_agrimas += self._anuga / 100
-        total_agrimas += self._boda / 10_000
-        total_agrimas += (self._shaditiboda / 100_000_000) / 10_000
-
-        self._total_agrimas = total_agrimas
+        self._total_agrimas = Sezimal._from_scaled(units // 6 ** (_UNIT_PLACES - places), places)
 
         if not time_zone:
             time_zone = system_time_zone()
@@ -144,14 +147,14 @@ class SezimalTime:
             time_zone = str(time_zone)
 
         self._time_zone = time_zone
-        total_seconds = total_agrimas - (self._day * 1_000_000)
-
-        total_seconds = total_seconds.decimal * sezimal_to_decimal_unit(1, 'agm', 's').decimal
 
         #
         # Rounds to the nearest microsecond, without going over to the next day
         #
-        total_microsseconds = min(int(round(total_seconds * 1_000_000)), 86_400_000_000 - 1)
+        total_microsseconds = min(
+            _divide_half_even(day_units * _MICROSECONDS_IN_DAY, _UNITS_IN_DAY),
+            _MICROSECONDS_IN_DAY - 1,
+        )
 
         total_seconds, microssecond = divmod(total_microsseconds, 1_000_000)
         total_minutes, second = divmod(total_seconds, 60)
@@ -161,6 +164,13 @@ class SezimalTime:
         self._set_base_gregorian_date(base_gregorian_date)
 
         return self
+
+    @property
+    def _units(self) -> int:
+        total = self._total_agrimas
+        units = int(total._integer + total._fraction, 6) * total._sign
+
+        return units * 6 ** (_UNIT_PLACES - total._precision)
 
     @staticmethod
     def _time_zone_from_suffix(suffix: str) -> str:
@@ -189,12 +199,38 @@ class SezimalTime:
             )
 
         self._base_gregorian_date = base_gregorian_date
-        self._time_zone_offset, self._dst_offset = tz_agrimas_offset(self._time_zone, base_gregorian_date)
-        self._time_zone_spm_offset = self._time_zone_offset - SPM_OFFSET_AGRIMAS
-        self._dst_spm_offset = self._dst_offset - SPM_OFFSET_AGRIMAS
+        self._offsets = None
+
+        if base_gregorian_date is None:
+            self._offsets = tz_agrimas_offset(self._time_zone)
 
         if base_gregorian_date is not None:
             self._iso_time = self._iso_time.replace(fold=base_gregorian_date.fold)
+
+    #
+    # The offsets are only calculated when needed
+    #
+    @property
+    def _time_zone_offset(self) -> Sezimal:
+        if self._offsets is None:
+            self._offsets = tz_agrimas_offset(self._time_zone, self._base_gregorian_date)
+
+        return self._offsets[0]
+
+    @property
+    def _dst_offset(self) -> Sezimal:
+        if self._offsets is None:
+            self._offsets = tz_agrimas_offset(self._time_zone, self._base_gregorian_date)
+
+        return self._offsets[1]
+
+    @property
+    def _time_zone_spm_offset(self) -> Sezimal:
+        return self._time_zone_offset - SPM_OFFSET_AGRIMAS
+
+    @property
+    def _dst_spm_offset(self) -> Sezimal:
+        return self._dst_offset - SPM_OFFSET_AGRIMAS
 
     def _with_base_gregorian_date(self, base_gregorian_date: _datetime.datetime) -> Self:
         if self._base_gregorian_date is not None \
@@ -412,10 +448,11 @@ class SezimalTime:
         if not fmt:
             fmt = locale.TIME_FORMAT
 
-        for regex, token, base, zero, character, value_name, \
-            size, size_niftimal, size_decimal in TIME_NUMBER_FORMAT_TOKENS:
-            if not regex.findall(fmt):
-                continue
+        position = -1
+
+        while (position := TIME_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+            regex, token, base, zero, character, value_name, \
+                size, size_niftimal, size_decimal = TIME_NUMBER_FORMAT_TOKENS[position]
 
             if base in ['@', '@!', 'Z']:
                 value = self._apply_number_format(token, value_name, size_niftimal, locale)
@@ -429,7 +466,12 @@ class SezimalTime:
 
             fmt = regex.sub(value, fmt)
 
+        has_offset = '#' in fmt and ('t' in fmt or 'ß' in fmt)
+
         for regex, token, base, colon in TIME_ZONE_OFFSET_FORMAT_TOKENS:
+            if not has_offset:
+                break
+
             if not regex.findall(fmt):
                 continue
 
@@ -678,10 +720,11 @@ class SezimalTime:
         if '%' in fmt:
             fmt = fmt.replace('%%', '___PERCENT___')
 
-            for regex, token, base, zero, character, value_name, \
-                size_decimal, size_niftimal, size_sezimal in ISO_TIME_NUMBER_FORMAT_TOKENS:
-                if not regex.findall(fmt):
-                    continue
+            position = -1
+
+            while (position := ISO_TIME_NUMBER_FORMAT_TOKENS.next_on(fmt, position)) is not None:
+                regex, token, base, zero, character, value_name, \
+                    size_decimal, size_niftimal, size_sezimal = ISO_TIME_NUMBER_FORMAT_TOKENS[position]
 
                 if base in ['@', '@!', 'Z']:
                     value = self._apply_number_format(token, value_name, size_niftimal, locale, from_decimal=True)

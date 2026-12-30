@@ -4,6 +4,7 @@ import time as _time
 import datetime as _datetime
 from zoneinfo import ZoneInfo
 import re
+from functools import lru_cache
 
 
 try:
@@ -167,153 +168,130 @@ for days_in_month in DAYS_IN_MONTH[1:]:
 del days_before_month, days_in_month
 
 
-def is_leap(year):
+#
+# All the calculations below are done with Python’s integers, with their actual
+# values, and converted to SezimalInteger only at the end
+#
+_ISO_YEAR_DIFF = int(ISO_YEAR_DIFF)
+_DAYS_IN_MONTH = tuple(int(days) for days in DAYS_IN_MONTH)
+_DAYS_BEFORE_MONTH = tuple(int(days) for days in DAYS_BEFORE_MONTH)
+
+
+def _to_int(number: Sezimal | SezimalInteger) -> int:
+    #
+    # The largest integer, not greater than the number
+    #
+    if type(number) not in (Sezimal, SezimalInteger):
+        number = Sezimal(number)
+
+    integer = int(number)
+
+    if number._sign < 0 and number._fraction.strip('0'):
+        integer -= 1
+
+    return integer
+
+
+def _is_leap(year: int) -> bool:
     if year <= 0:
         year = abs(year) + 1
 
-    leap = year
-    leap *= SezimalInteger('124')  # 52_dec
-    leap += _LEAP_FACTOR  # 146_dec or 221_dec, see prior constant definition
-
-    #
-    # The modulo is much faster using Decimal
-    #
-    leap = leap.decimal
-    leap %= SezimalInteger('1_205').decimal  # 293_dec
-
-    is_leap = leap < SezimalInteger('124').decimal  # 52_dec
-
-    return is_leap
+    return (52 * year + 146) % 293 < 52
 
 
-def _days_before_year(year):
+def is_leap(year):
+    return _is_leap(_to_int(year))
+
+
+def _days_before_year(year: int) -> int:
     "year -> number of days before January 1st of year."
-    year -= SezimalInteger('1')
+    year -= 1
 
-    dby = SezimalInteger('1_404').decimal * year.decimal
-    weeks = (SezimalInteger('124').decimal * year.decimal) + _LEAP_FACTOR.decimal
-    weeks *= SezimalInteger(1).decimal / SezimalInteger('1_205').decimal
-    dby += SezimalInteger('11').decimal * floor(weeks).decimal
-
-    return dby
+    return 364 * year + 7 * ((52 * year + 146) // 293)
 
 
-def _days_in_month(year, month):
-    "year, month -> number of days in that month in that year."
-    assert 1 <= month <= 20, month
+def _validate_month_day(year: int, month: int, day: int):
+    assert 1 <= month <= 12, f'month must be in 1..20: {SezimalInteger._from_int(month)}'
 
-    if month == 20 and is_leap(year):
-        return SezimalInteger('55')
+    days_in_month = 35 if month == 12 and _is_leap(year) else _DAYS_IN_MONTH[month]
 
-    return DAYS_IN_MONTH[month]
-
-
-def _days_before_month(month):
-    "year, month -> number of days in year preceding first day of month."
-    assert 1 <= month <= 20, f'month must be in 1..20: {month}'
-
-    return DAYS_BEFORE_MONTH[month]
+    assert 1 <= day <= days_in_month, \
+        f'day must be in 1..{SezimalInteger._from_int(days_in_month)}: {SezimalInteger._from_int(day)}, ' \
+        f'month {SezimalInteger._from_int(month)}, year {SezimalInteger._from_int(year + _ISO_YEAR_DIFF)}'
 
 
 def year_month_day_to_ordinal(year, month, day):
     "year, month, day -> ordinal, considering 01-Jan-0001 as day 1."
-    assert 1 <= month <= 20, f'month must be in 1..20: {month}'
+    year = _to_int(year) - _ISO_YEAR_DIFF
+    month = _to_int(month)
+    day = _to_int(day)
 
-    year -= ISO_YEAR_DIFF
+    _validate_month_day(year, month, day)
 
-    days_in_month = _days_in_month(year, month)
-
-    assert 1 <= day <= days_in_month, f'day must be in 1..{days_in_month}: {day}, month {month}, year {year + ISO_YEAR_DIFF}'
-
-    ordinal_date = _days_before_year(year)
-    ordinal_date += _days_before_month(month)
-    ordinal_date += day
-
-    return SezimalInteger(ordinal_date)
+    return SezimalInteger._from_int(_days_before_year(year) + _DAYS_BEFORE_MONTH[month] + day)
 
 
-def _first_day_year(year):
-    return _days_before_year(year) + SezimalInteger('1')
+def _day_in_year_fields(day_in_year: int) -> tuple[int, int, int, int, int, int, int]:
+    "day in year -> month, day, week in year, quarter, day in quarter, week in quarter, month in quarter"
+    week_in_year = (day_in_year + 6) // 7
+    quarter = (4 * week_in_year + 52) // 53
+    day_in_quarter = day_in_year - 91 * (quarter - 1)
+    week_in_quarter = (day_in_quarter + 6) // 7
+    month_in_quarter = (2 * week_in_quarter + 8) // 9
+
+    #
+    # The leap week is still on the last month
+    #
+    month = min(3 * (quarter - 1) + month_in_quarter, 12)
+    day = day_in_year - _DAYS_BEFORE_MONTH[month]
+
+    return month, day, week_in_year, quarter, day_in_quarter, week_in_quarter, month_in_quarter
 
 
-def _ordinal_to_year(ordinal_date):
-    year = ordinal_date.decimal - ISO_EPOCH.decimal
-    year /= CYCLE_MEAN_YEAR.decimal
-    year = ceil(year)
-    return year
+def _ordinal_to_year_and_day_in_year(ordinal_date: int) -> tuple[int, int]:
+    #
+    # First, we estimate the year corresponding to the ordinal date,
+    # considering the mean year: 107_016 days in 293 years
+    #
+    year = -((1 - ordinal_date) * 293 // 107_016)
+
+    #
+    # The start of the year is either on that year, or on one next to it
+    #
+    while _days_before_year(year) >= ordinal_date:
+        year -= 1
+
+    while _days_before_year(year + 1) < ordinal_date:
+        year += 1
+
+    return year, ordinal_date - _days_before_year(year)
 
 
 def ordinal_to_year_month_day(ordinal_date):
-    #
-    # First, we find the year corresponding to the ordinal date
-    #
-    year = _ordinal_to_year(ordinal_date)
+    year, day_in_year = _ordinal_to_year_and_day_in_year(_to_int(ordinal_date))
+    month, day, *fields = _day_in_year_fields(day_in_year)
 
-    first_day_year = _first_day_year(year)
-
-    #
-    # We now check if the year is correct
-    # The start of the year is either on the year or we must increment the year
-    #
-    if ordinal_date > first_day_year:
-        #
-        # Check if the ordinal date informed may be
-        # on the leap week of December or the next year
-        #
-        if ordinal_date - first_day_year >= SezimalInteger('1_404'):
-            first_day_next_year = _first_day_year(year + SezimalInteger('1'))
-
-            #
-            # If the given ordinal date is after the next year’s first day,
-            # then it is on the next year
-            #
-            if ordinal_date >= first_day_next_year:
-                year += SezimalInteger('1')
-                first_day_year = first_day_next_year
-
-    #
-    # The year estimate is too far in the future, go back 1 year
-    #
-    elif first_day_year > ordinal_date:
-        year -= SezimalInteger('1')
-        first_day_year = _first_day_year(year)
-
-    day_in_year = SezimalInteger(ordinal_date - first_day_year + SezimalInteger('1'))
-    week_in_year = SezimalInteger(ceil(day_in_year.decimal / SezimalInteger('11').decimal))
-    quarter = SezimalInteger(ceil((SezimalInteger('4').decimal / SezimalInteger('125').decimal) *  week_in_year))
-    day_in_quarter = SezimalInteger(day_in_year - (SezimalInteger('231') * (quarter - SezimalInteger('1'))))
-    week_in_quarter = SezimalInteger(ceil(day_in_quarter.decimal / SezimalInteger('11').decimal))
-    month_in_quarter = SezimalInteger(ceil((SezimalInteger('2').decimal / SezimalInteger('13').decimal) * week_in_quarter))
-    month = SezimalInteger((SezimalInteger('3') * (quarter - SezimalInteger('1'))) + month_in_quarter)
-
-    #
-    # The day is in the leap week
-    #
-    if month == SezimalInteger('21'):
-        month = SezimalInteger('20')
-
-    day = SezimalInteger(day_in_year - _days_before_month(month))
-
-    year += ISO_YEAR_DIFF
-
-    return year, month, day, day_in_year, week_in_year, quarter, day_in_quarter, week_in_quarter, month_in_quarter
+    return Sezimal._from_scaled(year + _ISO_YEAR_DIFF), *(
+        SezimalInteger._from_int(field) for field in (month, day, day_in_year, *fields)
+    )
 
 
 def check_date_fields(year, month, day):
     # if not MINYEAR <= year <= MAXYEAR:
     #     raise ValueError(f'Year must be in {MINYEAR}..{MAXYEAR}', year)
 
-    if not 1 <= month <= 20:
+    if not 1 <= _to_int(month) <= 12:
         raise ValueError('Month must be in 1..20', month)
 
-    year -= ISO_YEAR_DIFF
+    days_in_month = _DAYS_IN_MONTH[_to_int(month)]
 
-    days_in_month = _days_in_month(year, month)
+    if _to_int(month) == 12 and _is_leap(_to_int(year) - _ISO_YEAR_DIFF):
+        days_in_month = 35
 
-    if not 1 <= day <= days_in_month:
-        raise ValueError(f'Day must be in 1..{days_in_month} for month {year + ISO_YEAR_DIFF}-{str(month).zfill(2)}', day)
+    if not 1 <= _to_int(day) <= days_in_month:
+        raise ValueError(f'Day must be in 1..{SezimalInteger._from_int(days_in_month)} for month {year}-{str(month).zfill(2)}', day)
 
-    return year, month, day
+    return year - ISO_YEAR_DIFF, month, day
 
 
 def system_time_zone():
@@ -329,6 +307,20 @@ def system_time_zone():
         return 'Etc/GMT-' + str(diff)
 
     return 'Etc/GMT+' + str(diff * -1)
+
+
+@lru_cache(maxsize=1_000)
+def _offset_seconds_to_agrimas(seconds: int, precision: int) -> Sezimal:
+    #
+    # Time zones have just a few hundred different offsets among all of them;
+    # the precision is here because the result depends on it
+    #
+    return decimal_to_sezimal_unit(Decimal(seconds), 's', 'agm')
+
+
+@lru_cache(maxsize=1_000)
+def _offset_seconds_to_days(seconds: int, precision: int) -> Sezimal:
+    return _offset_seconds_to_agrimas(seconds, precision) / 1_000_000
 
 
 def date_time_to_agrima(date_time: _datetime.datetime | _datetime.time):
@@ -361,21 +353,9 @@ def timestamp_to_ordinal_date_and_agrima(timestamp: int | float | Decimal | Sezi
     return ordinal_date, agrimas
 
 
-def tz_agrimas_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: str | _datetime.datetime | _datetime.date = None, from_spm: bool = False):
-    if from_spm:
-        total_agrimas, total_agrimas_dst = tz_agrimas_offset(
-            time_zone, base_gregorian_date, from_spm=False
-        )
-        return total_agrimas - SPM_OFFSET_AGRIMAS, total_agrimas_dst - SPM_OFFSET_AGRIMAS
-
-    if not time_zone:
-        time_zone = system_time_zone()
-
-    elif time_zone == 'UTC':
-        return Sezimal('0'), Sezimal('0')
-
+def _tz_seconds_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: str | _datetime.datetime | _datetime.date = None) -> tuple[int, int]:
     if not isinstance(time_zone, ZoneInfo):
-        time_zone = ZoneInfo(time_zone)
+        time_zone = ZoneInfo(time_zone or system_time_zone())
 
     if base_gregorian_date is not None:
         #
@@ -394,25 +374,38 @@ def tz_agrimas_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: st
     else:
         dt_tz = _datetime.datetime.now(time_zone)
 
-    td = dt_tz.utcoffset()
-    total_seconds = Decimal(str(td.days * 86_400))
-    total_seconds += Decimal(str(td.seconds))
+    offset = dt_tz.utcoffset()
+    offset_dst = dt_tz.dst()
 
-    total_agrimas = decimal_to_sezimal_unit(total_seconds, 's', 'agm')
+    return offset.days * 86_400 + offset.seconds, offset_dst.days * 86_400 + offset_dst.seconds
 
-    td_dst = dt_tz.dst()
-    total_seconds_dst = Decimal(str(td_dst.days * 86_400))
-    total_seconds_dst += Decimal(str(td_dst.seconds))
 
-    total_agrimas_dst = decimal_to_sezimal_unit(total_seconds_dst, 's', 'agm')
+def tz_agrimas_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: str | _datetime.datetime | _datetime.date = None, from_spm: bool = False):
+    if from_spm:
+        total_agrimas, total_agrimas_dst = tz_agrimas_offset(
+            time_zone, base_gregorian_date, from_spm=False
+        )
+        return total_agrimas - SPM_OFFSET_AGRIMAS, total_agrimas_dst - SPM_OFFSET_AGRIMAS
 
-    return total_agrimas, total_agrimas_dst
+    if time_zone == 'UTC':
+        return Sezimal('0'), Sezimal('0')
+
+    offset, offset_dst = _tz_seconds_offset(time_zone, base_gregorian_date)
+    precision = sezimal_context.sezimal_precision
+
+    return _offset_seconds_to_agrimas(offset, precision), _offset_seconds_to_agrimas(offset_dst, precision)
 
 
 def tz_days_offset(time_zone: str | ZoneInfo = 'UTC', base_gregorian_date: str | _datetime.datetime | _datetime.date = None, from_spm: bool = False):
-    total_agrimas, total_agrimas_dst = tz_agrimas_offset(time_zone, base_gregorian_date, from_spm=from_spm)
+    if from_spm or time_zone == 'UTC':
+        total_agrimas, total_agrimas_dst = tz_agrimas_offset(time_zone, base_gregorian_date, from_spm=from_spm)
 
-    return total_agrimas / 1_000_000, total_agrimas_dst / 1_000_000
+        return total_agrimas / 1_000_000, total_agrimas_dst / 1_000_000
+
+    offset, offset_dst = _tz_seconds_offset(time_zone, base_gregorian_date)
+    precision = sezimal_context.sezimal_precision
+
+    return _offset_seconds_to_days(offset, precision), _offset_seconds_to_days(offset_dst, precision)
 
 
 def mars_sol(julian_day: Sezimal) -> Sezimal:
