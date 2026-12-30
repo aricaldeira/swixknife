@@ -35,6 +35,19 @@ class Radix:
 
         return ''.join(parts).lstrip('0')
 
+    def digits_to_integer(self, digits: str) -> int:
+        size = len(digits)
+
+        #
+        # Python limits how many digits int() accepts at once
+        #
+        if size <= 4_000:
+            return int(digits, self.base)
+
+        half = size // 2
+
+        return self.digits_to_integer(digits[:-half]) * self.base ** half + self.digits_to_integer(digits[-half:])
+
     def decimal_fraction_to_digits(self, fraction: str, precision: int, snap: int = None) -> tuple[str, str]:
         #
         # Converts the decimal digits after the point, truncating at the precision;
