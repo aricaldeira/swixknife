@@ -340,26 +340,65 @@ class Dozenal:
     def is_integer(self) -> bool:
         return self == self.trunc(0)
 
-    def _mult_div_finalizing(self):
+    def _mult_div_finalizing(self, tolerance: int = None) -> Self:
         precision = sezimal_context.dozenal_precision_decimal
         res = self.__rounded(precision)
 
-        #
-        # Only numbers using the whole precision may have been rounded;
-        # when the last 8 digits show they’re almost exactly at a shorter number,
-        # adjusts them, so that 1 / 5 * 5 = 1, instead of 1.000…002 or 0.↋↋↋…↋9
-        #
-        if res._precision == precision and res._fraction[-8:-1] in ('0000000', '↋↋↋↋↋↋↋'):
-            scaled = res.__scaled()
-            limit = 12 ** 8
-            rest = scaled % limit
+        if res._precision != precision or tolerance == 0:
+            return res
 
-            if scaled > limit and 0 < rest <= 6:
-                res = self.__from_scaled((scaled - rest) * res._sign, precision)
-            elif rest >= limit - 6:
-                res = self.__from_scaled((scaled - rest + limit) * res._sign, precision)
+        scaled = res.__scaled()
 
-        return res
+        #
+        # Results of functions calculated in decimal
+        # have the precision of the decimal context
+        #
+        if tolerance is None:
+            tolerance = 12 + scaled // 10 ** (sezimal_context.decimal_precision - 1)
+
+        settled = _RADIX.settle(scaled, precision, tolerance)
+
+        if settled == scaled:
+            return res
+
+        return self.__from_scaled(settled * res._sign, precision)
+
+    def __uncertainty(self) -> int:
+        #
+        # Only numbers using exactly the whole precision may have been rounded before;
+        # considers that their last place is unknown
+        #
+        if self._precision == sezimal_context.dozenal_precision_decimal:
+            return 12
+
+        return 0
+
+    def __multiplication_tolerance(self, other_number: Self) -> int:
+        tolerance = 0
+
+        for number, uncertainty in (
+            (self, other_number.__uncertainty()),
+            (other_number, self.__uncertainty()),
+        ):
+            if uncertainty:
+                tolerance += (_RADIX.digits_to_integer(number._integer) + 1) * uncertainty
+
+        return tolerance
+
+    def __division_tolerance(self, other_number: Self, quotient: Self) -> int:
+        #
+        # In units of the last place:
+        # (dividend’s uncertainty + quotient × divisor’s uncertainty) / divisor
+        #
+        uncertainty = self.__uncertainty()
+
+        if other_number.__uncertainty():
+            uncertainty += (_RADIX.digits_to_integer(quotient._integer) + 1) * 12
+
+        if not uncertainty:
+            return 0
+
+        return uncertainty * 12 ** other_number._precision // other_number.__scaled() + 1
 
     def __multiplication(self, other_number: Self) -> Self:
         if self.__is_zero() or other_number.__is_zero():
@@ -377,7 +416,9 @@ class Dozenal:
         if type(other_number) != Dozenal:
             other_number = Dozenal(other_number)
 
-        return self.__multiplication(other_number)._mult_div_finalizing()
+        tolerance = self.__multiplication_tolerance(other_number)
+
+        return self.__multiplication(other_number)._mult_div_finalizing(tolerance)
 
     def __rmul__(self, other_number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Self | IntegerSelf | FractionSelf) -> Self:
         if type(other_number) != Dozenal:
@@ -476,7 +517,10 @@ class Dozenal:
                 reciprocal = other_number._sign * scale * 12 ** places // divisor
                 return self * self.__from_scaled(reciprocal, places)
 
-        return self.__division(other_number)._mult_div_finalizing()
+        quotient = self.__division(other_number)
+        tolerance = self.__division_tolerance(other_number, quotient)
+
+        return quotient._mult_div_finalizing(tolerance)
 
     def __rtruediv__(self, other_number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Self | IntegerSelf | FractionSelf) -> Self:
         if type(other_number) != Dozenal:
@@ -652,7 +696,7 @@ class Dozenal:
 
         return result._mult_div_finalizing()
 
-    def log14(self) -> Self:
+    def log_dek(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3
             result = self.decimal.ln() / Decimal(10).ln()
@@ -660,8 +704,17 @@ class Dozenal:
 
         return result._mult_div_finalizing()
 
+    loga = log_dek
+
     def sqrt(self) -> Self:
-        return self ** Dozenal('0.6')
+        if self._sign == -1 and not self.__is_zero():
+            return self ** Dozenal('0.6')
+
+        root, places = _RADIX.square_root(
+            self.__scaled(), self._precision, sezimal_context.dozenal_precision_decimal
+        )
+
+        return self.__from_scaled(root, places)
 
     def _find_gcd(self, numerator: Self, denominator: Self) -> Self:
         if denominator == 0:
@@ -681,6 +734,13 @@ class Dozenal:
         denominator //= gcd
 
         return DozenalInteger(numerator), DozenalInteger(denominator)
+
+
+#
+# “↊” isn’t valid on Python names, but this one is still
+# available by getattr(number, 'log↊')()
+#
+setattr(Dozenal, 'log↊', Dozenal.log_dek)
 
 
 class DozenalInteger(Dozenal):

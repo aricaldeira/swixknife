@@ -102,6 +102,64 @@ class Radix:
 
         return places
 
+    def square_root(self, scaled: int, scale: int, precision: int) -> tuple[int, int]:
+        #
+        # The square root of scaled / base ** scale, and its number of places,
+        # rounded to the nearest at the precision when it isn’t exact
+        #
+        if scale % 2:
+            scaled *= self.base
+            scale += 1
+
+        root = math.isqrt(scaled)
+
+        if root * root == scaled and scale // 2 <= precision:
+            return root, scale // 2
+
+        #
+        # One extra bit is enough to round it, as an irrational number
+        # is never exactly halfway; doubling the root is multiplying by 4 before it
+        #
+        root = math.isqrt(4 * scaled * self.base ** (2 * precision) // self.base ** scale)
+
+        return (root + 1) // 2, precision
+
+    def settle(self, scaled: int, precision: int, tolerance: int) -> int:
+        #
+        # Removes the noise left by previous roundings, so that 1 / 5 * 5 = 1
+        #
+        # “tolerance” is how far, in units of the last place, the number may be
+        # from the actual result; it’s only adjusted when there’s a much shorter
+        # number within that distance, meaning that, besides the places
+        # that may be wrong, there’s still a long sequence of 0s, or of the last
+        # digit of the base; the chance of that in an unrelated number is around
+        # 1 in a million, and even then the adjustment is never bigger
+        # than what was already unknown
+        #
+        if not tolerance:
+            return scaled
+
+        base = self.base
+        evidence = math.ceil(6 / math.log10(base))
+        evidence = max(evidence // 2 + 1, min(evidence, precision // 2))
+        limit = 2 * tolerance * base ** evidence
+        places = 0
+        step = 1
+
+        while step < limit:
+            step *= base
+            places += 1
+
+        if places > precision:
+            return scaled
+
+        settled = (scaled + step // 2) // step * step
+
+        if settled and abs(settled - scaled) <= tolerance:
+            return settled
+
+        return scaled
+
     def decimal_fraction_to_digits(self, fraction: str, precision: int, snap: int = None) -> tuple[str, str]:
         #
         # Converts the decimal digits after the point, truncating at the precision;

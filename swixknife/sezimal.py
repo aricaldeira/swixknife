@@ -436,27 +436,65 @@ class Sezimal:
     def is_integer(self) -> bool:
         return self == self.trunc(0)
 
-    def _mult_div_finalizing(self):
-        res = self.__rounded(sezimal_context.sezimal_precision_decimal)
+    def _mult_div_finalizing(self, tolerance: int = None) -> Self:
+        precision = sezimal_context.sezimal_precision_decimal
+        res = self.__rounded(precision)
 
-        if res._fraction and len(res._fraction) >= 3:
-            fives = res._fraction[:-3]
+        if res._precision != precision or tolerance == 0:
+            return res
 
-            if len(fives) >= 5 and fives[-5:] in ('55555', '55554', '55553'):
-                discard = 4
-            elif len(fives) >= 6 and fives[-6:] in (
-                '555555',
-                '555545', '555544', '555543',
-                '555535', '555534', '555533',
-            ):
-                discard = 6
-            else:
-                return res
+        scaled = res.__scaled()
 
-            new = res.__rounded(res._precision - discard)
-            res = self.__from_parts(new._sign, new._integer, new._fraction.ljust(res._precision, '0'))
+        #
+        # Results of functions calculated in decimal
+        # have the precision of the decimal context
+        #
+        if tolerance is None:
+            tolerance = 6 + scaled // 10 ** (sezimal_context.decimal_precision - 1)
 
-        return res
+        settled = _RADIX.settle(scaled, precision, tolerance)
+
+        if settled == scaled:
+            return res
+
+        return self.__from_scaled(settled * res._sign, precision)
+
+    def __uncertainty(self) -> int:
+        #
+        # Only numbers using exactly the whole precision may have been rounded before;
+        # considers that their last place is unknown
+        #
+        if self._precision == sezimal_context.sezimal_precision_decimal:
+            return 6
+
+        return 0
+
+    def __multiplication_tolerance(self, other_number: Self) -> int:
+        tolerance = 0
+
+        for number, uncertainty in (
+            (self, other_number.__uncertainty()),
+            (other_number, self.__uncertainty()),
+        ):
+            if uncertainty:
+                tolerance += (_RADIX.digits_to_integer(number._integer) + 1) * uncertainty
+
+        return tolerance
+
+    def __division_tolerance(self, other_number: Self, quotient: Self) -> int:
+        #
+        # In units of the last place:
+        # (dividend’s uncertainty + quotient × divisor’s uncertainty) / divisor
+        #
+        uncertainty = self.__uncertainty()
+
+        if other_number.__uncertainty():
+            uncertainty += (_RADIX.digits_to_integer(quotient._integer) + 1) * 6
+
+        if not uncertainty:
+            return 0
+
+        return uncertainty * 6 ** other_number._precision // other_number.__scaled() + 1
 
     def __multiplication(self, other_number: Self) -> Self:
         if self.__is_zero() or other_number.__is_zero():
@@ -477,7 +515,9 @@ class Sezimal:
         if type(other_number) != Sezimal:
             other_number = Sezimal(other_number)
 
-        return self.__multiplication(other_number)._mult_div_finalizing()
+        tolerance = self.__multiplication_tolerance(other_number)
+
+        return self.__multiplication(other_number)._mult_div_finalizing(tolerance)
 
     def __rmul__(self, other_number: str | int | float | Decimal | Self | IntegerSelf | FractionSelf | DecimalUnitSelf | Dozenal | DozenalInteger | DozenalFraction) -> Self:
         if type(other_number).__name__ in ('SezimalDecimalUnit', 'DozenalDecimalUnit'):
@@ -586,7 +626,10 @@ class Sezimal:
                 reciprocal = other_number._sign * scale * 6 ** places // divisor
                 return self * self.__from_scaled(reciprocal, places)
 
-        return self.__division(other_number)._mult_div_finalizing()
+        quotient = self.__division(other_number)
+        tolerance = self.__division_tolerance(other_number, quotient)
+
+        return quotient._mult_div_finalizing(tolerance)
 
     def __decimal_reciprocal(self, other_number: Self) -> Self:
         if other_number == 1 or other_number == -1:
@@ -828,14 +871,21 @@ class Sezimal:
 
     def sqrt(self) -> Self:
         if type(self) == SezimalFraction:
-            num = self.numerator ** Sezimal('0.3')
-            den = self.denominator ** Sezimal('0.3')
+            num = self.numerator.sqrt()
+            den = self.denominator.sqrt()
 
             if num == SezimalInteger(num) \
                 and den == SezimalInteger(den):
                 return SezimalFraction(num, den).simplify()
 
-        return self ** Sezimal('0.3')
+        if self._sign == -1 and not self.__is_zero():
+            return self ** Sezimal('0.3')
+
+        root, places = _RADIX.square_root(
+            self.__scaled(), self._precision, sezimal_context.sezimal_precision_decimal
+        )
+
+        return self.__from_scaled(root, places)
 
     def cbrt(self) -> Self:
         if type(self) == SezimalFraction:
