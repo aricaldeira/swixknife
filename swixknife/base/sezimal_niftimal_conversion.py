@@ -5,12 +5,8 @@ from typing import TypeVar
 Sezimal = TypeVar('Sezimal', bound='Sezimal')
 Decimal = TypeVar('Decimal', bound='Decimal')
 
-import re
 from .validation import validate_clean_sezimal, validate_clean_niftimal
 from .digit_conversion import default_niftimal_to_sezimal_digits, default_to_sezimal_digits
-
-
-COMPRESS_PATTERN = re.compile('([0-5]{2})')
 
 
 COMPRESS = {
@@ -46,30 +42,17 @@ def sezimal_to_niftimal(number: int | float | str | Decimal | Sezimal, sezimal_d
     else:
         integer, fraction = number, ''
 
-    niftimal_number = ''
+    if len(integer) % 2:
+        integer = '0' + integer
 
-    parts = re.split(COMPRESS_PATTERN, integer[::-1])
-    parts = list(filter(bool, parts))
-
-    for part in parts:
-        if len(part) == 1:
-            niftimal_number += COMPRESS['0' + part]
-        elif len(part) == 2:
-            niftimal_number += COMPRESS[part[::-1]]
-
-    niftimal_number = niftimal_number[::-1]
+    niftimal_number = ''.join([COMPRESS[integer[i:i + 2]] for i in range(0, len(integer), 2)])
 
     if fraction:
+        if len(fraction) % 2:
+            fraction += '0'
+
         niftimal_number += '.'
-
-        parts = re.split(COMPRESS_PATTERN, fraction)
-        parts = list(filter(bool, parts))
-
-        for part in parts:
-            if len(part) == 1:
-                niftimal_number += COMPRESS[part + '0']
-            elif len(part) == 2:
-                niftimal_number += COMPRESS[part]
+        niftimal_number += ''.join([COMPRESS[fraction[i:i + 2]] for i in range(0, len(fraction), 2)])
 
     if sezimal_digits:
         niftimal_number = default_niftimal_to_sezimal_digits(niftimal_number)
@@ -83,21 +66,21 @@ def sezimal_to_niftimal(number: int | float | str | Decimal | Sezimal, sezimal_d
 def niftimal_to_sezimal(number: str, sezimal_digits: bool = False) -> str:
     number = validate_clean_niftimal(number)
 
-    if '.' in number:
-        integer, fraction = number.split('.')
-    else:
-        integer, fraction = number, ''
+    negative = number.startswith('-')
 
-    sezimal_number = ''
+    if negative:
+        number = number[1:]
 
-    for part in integer[::-1]:
-        sezimal_number = DECOMPRESS[part] + sezimal_number
+    integer, _, fraction = number.partition('.')
+
+    sezimal_number = ''.join([DECOMPRESS[digit] for digit in integer])
 
     if fraction:
         sezimal_number += '.'
+        sezimal_number += ''.join([DECOMPRESS[digit] for digit in fraction])
 
-        for part in fraction:
-            sezimal_number += DECOMPRESS[part]
+    if negative:
+        sezimal_number = '-' + sezimal_number
 
     sezimal_number = validate_clean_sezimal(sezimal_number)
 

@@ -61,17 +61,7 @@ def _sezimal_integer_to_decimal(integer: str) -> str:
     if not integer:
         return ''
 
-    decimal_integer = Decimal(0)
-    integer = integer[::-1]
-
-    i = 0
-    for d in integer:
-        decimal_integer += int(d, 6) * (Decimal('6') ** i)
-        i += 1
-
-    decimal_integer = validate_clean_decimal(decimal_integer)
-
-    return decimal_integer
+    return str(int(integer, 6))
 
 
 def _sezimal_fraction_to_decimal(fraction: str, decimal_precision: int = None) -> tuple[str, str]:
@@ -81,21 +71,19 @@ def _sezimal_fraction_to_decimal(fraction: str, decimal_precision: int = None) -
     if decimal_precision is None:
         decimal_precision = getcontext().prec
 
-    with localcontext() as context:
-        context.prec = decimal_precision * 2
+    #
+    # Exact integer division, rounding half to even
+    #
+    fraction = fraction[:4_000]
+    divisor = 6 ** len(fraction)
+    scale = 10 ** decimal_precision
+    quotient, rest = divmod(int(fraction, 6) * scale, divisor)
+    rest *= 2
 
-        decimal_fraction = Decimal('0')
+    if rest > divisor or (rest == divisor and quotient % 2):
+        quotient += 1
 
-        i = -1
-        for d in fraction:
-            decimal_fraction += int(d, 6) * (Decimal('6') ** i)
-            i -= 1
+    if quotient == scale:
+        return '1', '0' * decimal_precision
 
-    with localcontext() as context:
-        context.prec = decimal_precision * 2
-        decimal_fraction = round(decimal_fraction, decimal_precision)
-
-    decimal_fraction = validate_clean_decimal(decimal_fraction)
-    decimal_integer, decimal_fraction = decimal_fraction.split('.')
-
-    return decimal_integer, decimal_fraction
+    return '0', str(quotient).zfill(decimal_precision)

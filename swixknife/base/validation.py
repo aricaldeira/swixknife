@@ -158,11 +158,23 @@ _VALID_NIFTIMAL_FORMAT = re.compile(r'''^[+-]?[0-9A-Za-z]{1,}\.{0,2}([Ee][+-][0-
 _VALID_DOZENAL_FORMAT = re.compile(r'''^[+-]?[0-9↊↋ABab]{1,}\.{0,2}([Ee][+-]?[0-9↊↋ABab]{1,})?$|^[+-]?[0-9↊↋ABab]*\.[0-9↊↋ABab]{1,}([Ee][+-]?[0-9↊↋ABab]{1,})?$|^[+-]?[0-9↊↋ABab]*\.\.[0-9↊↋ABab]{1,}(\.\.\.$)?$|^[+-]?[0-9↊↋ABab]*\.[0-9↊↋ABab]{1,}\.\.[0-9↊↋ABab]{1,}(\.\.\.$)?$|^[ΦφΠπΤτ]$''')
 
 
+#
+# Numbers already clean don’t need to be cleaned again
+#
+_CLEAN_SEZIMAL = re.compile(r'-?(?:0|[1-5][0-5]*)(?:\.[0-5]+)?').fullmatch
+_CLEAN_DECIMAL = re.compile(r'-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?').fullmatch
+_CLEAN_NIFTIMAL = re.compile(r'-?(?:0|[1-9A-Z][0-9A-Z]*)(?:\.[0-9A-Z]+)?').fullmatch
+_CLEAN_DOZENAL = re.compile(r'-?(?:0|[1-9↊↋][0-9↊↋]*)(?:\.[0-9↊↋]+)?').fullmatch
+
+
 def validate_clean_sezimal(number: int | float | str | Decimal | Sezimal | SezimalInteger | SezimalFraction, double_precision: bool = False) -> str:
     if type(number) == SezimalFraction:
         number = number.sezimal
 
     cleaned_number = str(number)
+
+    if _CLEAN_SEZIMAL(cleaned_number):
+        return cleaned_number
 
     # cleaned_number = sezimal_to_default_digits(cleaned_number)
     cleaned_number = cleaned_number.translate(_SEZIMAL_CONSTANTS)
@@ -202,6 +214,9 @@ def validate_clean_sezimal(number: int | float | str | Decimal | Sezimal | Sezim
 def validate_clean_decimal(number: int | float | str | Decimal) -> str:
     number = str(number)
 
+    if _CLEAN_DECIMAL(number):
+        return number
+
     cleaned_number = number.translate(_DECIMAL_CONSTANTS)
     cleaned_number = cleaned_number.translate(_CLEAN_SPACES)
 
@@ -235,6 +250,9 @@ def validate_clean_decimal(number: int | float | str | Decimal) -> str:
 
 def validate_clean_niftimal(number: int | float | str | Decimal | Sezimal) -> str:
     number = str(number)
+
+    if _CLEAN_NIFTIMAL(number):
+        return number
 
     cleaned_number = number.translate(_NIFTIMAL_CONSTANTS)
     cleaned_number = cleaned_number.translate(_CLEAN_SPACES).upper()
@@ -270,6 +288,9 @@ def validate_clean_niftimal(number: int | float | str | Decimal | Sezimal) -> st
 
 def validate_clean_dozenal(number: str) -> str:
     number = str(number)
+
+    if _CLEAN_DOZENAL(number):
+        return number
 
     cleaned_number = number.translate(_DOZENAL_CONSTANTS)
     cleaned_number = cleaned_number.translate(_CLEAN_SPACES).upper()

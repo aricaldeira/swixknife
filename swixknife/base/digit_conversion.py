@@ -71,29 +71,43 @@ def _change_digits(number: str, digits_from: tuple, digits_to: tuple) -> str:
     return number
 
 
+def _digits_table(digits_from: tuple, digits_to: tuple) -> dict:
+    return str.maketrans(dict(zip(digits_from, digits_to)))
+
+
+_NIFTIMAL_TO_SEZIMAL_TT = _digits_table(DEFAULT_NIFTIMAL_DIGITS, SEZIMAL_NIFTIMAL_DIGITS)
+_NIFTIMAL_TO_REGULARIZED_TT = _digits_table(DEFAULT_NIFTIMAL_DIGITS, REGULARIZED_NIFTIMAL_DIGITS)
+_NIFTIMAL_TO_FINANCIAL_TT = _digits_table(DEFAULT_NIFTIMAL_DIGITS, FINANCIAL_NIFTIMAL_DIGITS)
+_NIFTIMAL_TO_DOMINO_TT = _digits_table(DEFAULT_NIFTIMAL_DIGITS, DOMINO_NIFTIMAL_DIGITS)
+_NORMAL_TO_LETTER_TT = _digits_table(NORMAL_NIFTIMAL_DIGITS, LETTER_NIFTIMAL_DIGITS)
+_REGULARIZED_TO_NIFTIMAL_TT = _digits_table(REGULARIZED_NIFTIMAL_DIGITS, DEFAULT_NIFTIMAL_DIGITS)
+_DEFAULT_TO_NUMERATOR_TT = _digits_table(DEFAULT_DIGITS[0:20], DEFAULT_NUMERATOR_DIGITS)
+_DEFAULT_TO_DENOMINATOR_TT = _digits_table(DEFAULT_DIGITS[0:20], DEFAULT_DENOMINATOR_DIGITS)
+
+
 def default_to_sezimal_digits(number: str) -> str:
     return number.translate(_DEFAULT_TO_SEZIMAL_DIGITS_TT)
 
 
 def default_niftimal_to_sezimal_digits(number:str) -> str:
-    return _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, SEZIMAL_NIFTIMAL_DIGITS)
+    return number.translate(_NIFTIMAL_TO_SEZIMAL_TT)
 
 
 def default_niftimal_to_regularized_digits(number:str) -> str:
-    return _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, REGULARIZED_NIFTIMAL_DIGITS)
+    return number.translate(_NIFTIMAL_TO_REGULARIZED_TT)
 
 
 def default_niftimal_to_letter_digits(number:str) -> str:
-    res = _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, REGULARIZED_NIFTIMAL_DIGITS)
-    return _change_digits(res, NORMAL_NIFTIMAL_DIGITS, LETTER_NIFTIMAL_DIGITS)
+    res = number.translate(_NIFTIMAL_TO_REGULARIZED_TT)
+    return res.translate(_NORMAL_TO_LETTER_TT)
 
 
 def default_niftimal_to_niftimal_digits(number:str) -> str:
-    return _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, SEZIMAL_NIFTIMAL_DIGITS)
+    return number.translate(_NIFTIMAL_TO_SEZIMAL_TT)
 
 
 def default_niftimal_to_financial_digits(number:str) -> str:
-    return _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, FINANCIAL_NIFTIMAL_DIGITS)
+    return number.translate(_NIFTIMAL_TO_FINANCIAL_TT)
 
 
 def default_niftimal_to_financial_sezimal_digits(number:str) -> str:
@@ -107,15 +121,15 @@ def sezimal_to_default_digits(number: str) -> str:
 
 def dedicated_niftimal_to_default_digits(number: str) -> str:
     number = sezimal_to_default_digits(number)
-    return _change_digits(number, REGULARIZED_NIFTIMAL_DIGITS, DEFAULT_NIFTIMAL_DIGITS)
+    return number.translate(_REGULARIZED_TO_NIFTIMAL_TT)
 
 
 def default_to_numerator_digits(number: str) -> str:
-    return _change_digits(number, DEFAULT_DIGITS[0:20], DEFAULT_NUMERATOR_DIGITS)
+    return number.translate(_DEFAULT_TO_NUMERATOR_TT)
 
 
 def default_to_denominator_digits(number: str) -> str:
-    return _change_digits(number, DEFAULT_DIGITS[0:20], DEFAULT_DENOMINATOR_DIGITS)
+    return number.translate(_DEFAULT_TO_DENOMINATOR_TT)
 
 
 def sezimal_to_numerator_digits(number: str) -> str:
@@ -163,4 +177,4 @@ def dozenal_digits_to_letters(number: str) -> str:
     return number
 
 def default_niftimal_to_domino(number:str) -> str:
-    return _change_digits(number, DEFAULT_NIFTIMAL_DIGITS, DOMINO_NIFTIMAL_DIGITS)
+    return number.translate(_NIFTIMAL_TO_DOMINO_TT)

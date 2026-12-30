@@ -5,11 +5,12 @@ Dozenal = TypeVar('Dozenal', bound='Dozenal')
 DozenalInteger = TypeVar('DozenalInteger', bound='DozenalInteger')
 DozenalFraction = TypeVar('DozenalFraction', bound='DozenalFraction')
 
-from decimal import Decimal, localcontext, getcontext
+from decimal import Decimal, getcontext
 
 from .validation import validate_clean_decimal
 from .digit_conversion import dozenal_letters_to_digits
 from .context import sezimal_context
+from ._radix import DOZENAL
 
 
 def decimal_to_dozenal(number: int | float | Decimal | str | Dozenal | DozenalInteger | DozenalFraction, dozenal_precision: int | str | DozenalInteger = None) -> str:
@@ -33,10 +34,9 @@ def decimal_to_dozenal(number: int | float | Decimal | str | Dozenal | DozenalIn
         integer = number
         fraction = ''
 
-    integer = _decimal_integer_to_dozenal(integer)
     dozenal_integer, dozenal_fraction = _decimal_fraction_to_dozenal(fraction, dozenal_precision)
 
-    dozenal = _decimal_integer_to_dozenal(int(integer or '0', 12) + int(dozenal_integer or '0', 12))
+    dozenal = _decimal_integer_to_dozenal(int(integer) + int(dozenal_integer))
 
     if dozenal_fraction:
         dozenal += '.' + dozenal_fraction
@@ -50,82 +50,19 @@ def decimal_to_dozenal(number: int | float | Decimal | str | Dozenal | DozenalIn
 
 
 def _decimal_integer_to_dozenal(integer: int | str) -> str:
-    integer = int(integer)
-    dozenal = ''
-
-    while integer:
-        i = str(integer % 12)
-
-        if i == '10':
-            i = 'A'
-        elif i == '11':
-            i = 'B'
-
-        dozenal += i
-
-        integer //= 12
-
-    dozenal = dozenal[::-1]
-    return dozenal or '0'
+    return DOZENAL.integer_to_digits(int(integer))
 
 
 def _decimal_fraction_to_dozenal(fraction: str | Decimal, dozenal_precision: int = None) -> tuple[str, str]:
     if not fraction:
         return '0', ''
 
-    decimal_precision = len(fraction)
-
     if dozenal_precision is None:
         dozenal_precision = getcontext().prec
 
-    fraction = Decimal('0.' + fraction)
-    dozenal_integer = '0'
-    dozenal_fraction = ''
-
-    with localcontext() as context:
-        context.prec = dozenal_precision * 2
-
-        nines = '.' + '9' * ((context.prec // 4) + 1)
-
-        for i in range(dozenal_precision):
-            fraction = fraction * 12
-
-            if nines in str(fraction):
-                fraction = round(fraction, 0)
-
-            if fraction == 12:
-                dozenal_integer = '1'
-                break
-
-            digit = int(fraction % 12)
-            f = str(digit)
-
-            if f == '10':
-                f = 'A'
-            elif f == '11':
-                f = 'B'
-
-            dozenal_fraction += f
-
-            fraction -= digit
-
-            if fraction <= 0:
-                break
-
-    #
-    # Remove trailing zeroes
-    #
-    dozenal_fraction = dozenal_fraction[::-1]
-
-    while dozenal_fraction and dozenal_fraction[0] == '0':
-        dozenal_fraction = dozenal_fraction[1:]
-
-    dozenal_fraction = dozenal_fraction[::-1]
-
-    if not dozenal_fraction:
-        dozenal_fraction = '0'
-
-    return dozenal_integer, dozenal_fraction
+    return DOZENAL.decimal_fraction_to_digits(
+        str(fraction), dozenal_precision, snap=(dozenal_precision // 2) + 1
+    )
 
 
 def _decimal_exponent_to_dozenal(exponent: int) -> int:
