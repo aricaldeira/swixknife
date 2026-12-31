@@ -1,5 +1,17 @@
 
 document.addEventListener('keydown', function(event) {
+    /*
+     * Leaves the browser's shortcuts alone (copy, zoom etc.),
+     * and also the selection lists; AltGr is used for typing in some layouts
+     */
+    if ((event.ctrlKey || event.metaKey || event.altKey) && (!event.getModifierState('AltGraph'))) {
+        return;
+    };
+
+    if (['SELECT', 'INPUT', 'TEXTAREA'].includes(event.target.tagName)) {
+        return;
+    };
+
     const base_six = localStorage.getItem('sezimal-calculator-base') != 14;
     let button = {
         'value': '',

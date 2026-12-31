@@ -18,7 +18,7 @@ const ALLOWED_SEZIMAL_CHARACTERS = [
     '0', '1', '2', '3', '4', '5',
     '󱸀', '󱸁', '󱸂', '󱸃', '󱸄', '󱸅',
     ',', '„', '.', '‥', '󱹮', '󱹯',
-    '_', '+', '-', '*', '/', '⁄',
+    '_', '+', '-', '*', '/', '⁄', '(', ')',
     '󱹱', '󱹲', '󱹶', '󱹷',
 ];
 
@@ -26,7 +26,7 @@ const ALLOWED_DECIMAL_CHARACTERS = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
     '󱸀', '󱸁', '󱸂', '󱸃', '󱸄', '󱸅',
     ',', '„', '.', '‥', '󱹮', '󱹯',
-    '_', '+', '-', '*', '/', '⁄',
+    '_', '+', '-', '*', '/', '⁄', '(', ')',
     '%', '‰',
 ];
 
@@ -37,24 +37,24 @@ document.addEventListener('paste', event => {
 
     if (pasted_text.includes('.') && pasted_text.includes(',')) {
         if (pasted_text.lastIndexOf('.') < pasted_text.lastIndexOf(',')) {
-            pasted_text = pasted_text.replace('.', '_');
+            pasted_text = pasted_text.replaceAll('.', '_');
         } else {
-            pasted_text = pasted_text.replace(',', '_');
+            pasted_text = pasted_text.replaceAll(',', '_');
         };
     };
 
     pasted_text = pasted_text
-        .replace('^', '**')
-        .replace(',', '.')
-        .replace('„', '..')
-        .replace('‥', '..')
-        .replace('×', '*')
-        .replace('÷', '/')
-        .replace('−', '-')
-        .replace('󱹬', '_')
-        .replace('󱹭', '_')
-        .replace('󱹮', '.')
-        .replace('󱹯', '..');
+        .replaceAll('^', '**')
+        .replaceAll(',', '.')
+        .replaceAll('„', '..')
+        .replaceAll('‥', '..')
+        .replaceAll('×', '*')
+        .replaceAll('÷', '/')
+        .replaceAll('−', '-')
+        .replaceAll('󱹬', '_')
+        .replaceAll('󱹭', '_')
+        .replaceAll('󱹮', '.')
+        .replaceAll('󱹯', '..');
 
     if (localStorage.getItem('sezimal-calculator-base') == 14) {
         [...pasted_text].forEach(c => {
@@ -62,15 +62,13 @@ document.addEventListener('paste', event => {
                 cleaned_text = cleaned_text + c;
             };
         });
-        document.getElementById('decimal_expression').innerHTML = cleaned_text;
     } else {
         [...pasted_text].forEach(c => {
             if (ALLOWED_SEZIMAL_CHARACTERS.includes(c)) {
                 cleaned_text = cleaned_text + c;
             };
         });
-        document.getElementById('expression').innerHTML = cleaned_text;
     };
 
-    update_calculation();
+    update_calculation('', cleaned_text);
 });

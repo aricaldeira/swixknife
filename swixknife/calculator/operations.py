@@ -8,9 +8,11 @@ __all__ = (
     '_PER_OPERATIONS_DECIMAL_TO_SEZIMAL',
     '_PER_OPERATIONS_SEZIMAL_TO_DECIMAL',
     '_NO_SPACE_OPERATIONS',
-    '_TRIGONOMETRIC_FUNCTION',
-    '_CONSTANTS', 'e', 'π', 'τ', 'φ'
+    '_TRIGONOMETRIC_FUNCTION', '_INVERSE_TRIGONOMETRIC_FUNCTION',
+    '_CONSTANTS', '_DECIMAL_CONSTANTS', 'e', 'π', 'τ', 'φ'
 )
+
+from decimal import Decimal, localcontext
 
 from ..constants import E, PI, TAU, GOLDEN_RATIO
 
@@ -106,7 +108,7 @@ _IN_PREPARED_EXPRESSION_OPERATION = {
     '__PERSHADARA__': "/Sezimal('1_000_000')",
     '__LEFT_PARENTHESIS__': '(',
     '__RIGHT_PARENTHESIS__': ')',
-    '__MODULO__': 'mod',
+    '__MODULO__': '%',
     '__NATURAL_LOGARITHM__': 'self.ln',
     '__SEZIMAL_LOGARITHM__': 'self.lsez',
     '__DECIMAL_LOGARITHM__': 'self.ldec',
@@ -168,7 +170,7 @@ _IN_EXPRESSION_OPERATION  = {
     '__SQUARE_ROOT__': 'sqrt',
     '__CUBE__': '\u200b³',
     '__CUBIC_ROOT__': 'cbrt',
-    '__MODULO__': ' mod ',
+    '__MODULO__': 'mod',
     '__FACTORIAL__': '!',
     '__SINE__': 'SIN(',
     '__ARC_SINE__': 'arcsin(',
@@ -335,6 +337,11 @@ _TRIGONOMETRIC_FUNCTION = (
     '__A_COTANGENT__',
 )
 
+_INVERSE_TRIGONOMETRIC_FUNCTION = tuple(
+    function for function in _TRIGONOMETRIC_FUNCTION
+    if function.startswith(('__ARC_', '__A_'))
+)
+
 
 _CONSTANTS = ('e', 'π', 'τ', 'φ')
 
@@ -343,3 +350,20 @@ e = E.sezimal
 τ = TAU.sezimal
 φ = GOLDEN_RATIO.sezimal
 
+
+def _decimal_constant(constant) -> Decimal:
+    with localcontext() as context:
+        context.prec = 150
+        return constant.numerator.decimal / constant.denominator.decimal
+
+
+#
+# When calculating in base ten, the constants have to be decimal too,
+# otherwise the whole expression would be calculated and rounded in base six
+#
+_DECIMAL_CONSTANTS = {
+    'e': _decimal_constant(E),
+    'π': _decimal_constant(PI),
+    'τ': _decimal_constant(TAU),
+    'φ': _decimal_constant(GOLDEN_RATIO),
+}

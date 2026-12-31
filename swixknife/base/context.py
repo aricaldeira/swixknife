@@ -1,5 +1,6 @@
 
 
+from contextlib import contextmanager
 from typing import TypeVar
 
 Sezimal = TypeVar('Sezimal', bound='Sezimal')
@@ -178,6 +179,27 @@ class SezimalContext:
     def locale(self, locale: str = None):
         from swixknife import sezimal_locale
         self._locale = sezimal_locale(locale)
+
+    @contextmanager
+    def preserved(self):
+        """
+        Restores all the settings at the end, even when there’s an error;
+        the context is global, so any setting left behind would affect
+        all the subsequent calculations.
+
+        It can also be used as a decorator: @sezimal_context.preserved()
+        """
+        from decimal import getcontext
+
+        settings = self.__dict__.copy()
+        decimal_context = getcontext()
+        decimal_context_precision = decimal_context.prec
+
+        try:
+            yield self
+        finally:
+            self.__dict__.update(settings)
+            decimal_context.prec = decimal_context_precision
 
     def use_ultra_precision(self):
         if self.using_ultra_precision:

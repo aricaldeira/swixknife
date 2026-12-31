@@ -655,6 +655,7 @@ class Sezimal:
 
         return quotient._mult_div_finalizing(tolerance)
 
+    @sezimal_context.preserved()
     def __decimal_reciprocal(self, other_number: Self) -> Self:
         if other_number == 1 or other_number == -1:
             return other_number
@@ -750,6 +751,7 @@ class Sezimal:
 
         return _FACTORIAL[integer]
 
+    @sezimal_context.preserved()
     def calculus_exp(self) -> Self:
         sezimal_context.sezimal_precision_decimal += 4
 
@@ -763,6 +765,7 @@ class Sezimal:
 
         return result._mult_div_finalizing()
 
+    @sezimal_context.preserved()
     def exp(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3
@@ -789,6 +792,7 @@ class Sezimal:
     #
     #     return result
 
+    @sezimal_context.preserved()
     def ln(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3
@@ -831,16 +835,23 @@ class Sezimal:
         # avoid loosing precision in the decimal conversion,
         #
         if other_number.is_integer():
-            result = self
-
             negative = other_number < 0
+            exponent = abs(int(other_number.decimal))
 
-            if negative:
-                other_number *= -1
+            #
+            # Exponentiation by squaring
+            #
+            result = None
+            square = self
 
-            while other_number > 1:
-                result *= self
-                other_number -= 1
+            while exponent:
+                if exponent % 2:
+                    result = square if result is None else result * square
+
+                exponent //= 2
+
+                if exponent:
+                    square *= square
 
             if negative:
                 return 1 / result
@@ -863,6 +874,7 @@ class Sezimal:
 
         return other_number.__pow__(self)
 
+    @sezimal_context.preserved()
     def log(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3
@@ -873,6 +885,7 @@ class Sezimal:
 
         return result._mult_div_finalizing()
 
+    @sezimal_context.preserved()
     def log2(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3
@@ -883,6 +896,7 @@ class Sezimal:
 
         return result._mult_div_finalizing()
 
+    @sezimal_context.preserved()
     def log14(self) -> Self:
         with localcontext() as context:
             context.prec = sezimal_context.decimal_precision + 3

@@ -7,6 +7,7 @@ CALCULATOR_TEMPLATE_PATH = TEMPLATE_PATH.joinpath('calculator')
 
 
 import os
+import re
 import json
 from io import StringIO
 
@@ -75,6 +76,92 @@ def api_calculator_style() -> Response:
     return send_file('static/css/calculator.css', mimetype='text/css', as_attachment=False)
 
 
+#
+# Pressing the same key again cycles between related operators and functions:
+# key: ((current ending, replacement), ...)
+#
+_KEY_CYCLES = {
+    '*': ((' * ', ' ! '), (' ! ', ' * ')),
+    '^': (
+        (' ^ ', '\u200b²'),
+        ('\u200b²', 'sqrt('),
+        ('sqrt(', '\u200b³'),
+        ('\u200b³', 'cbrt('),
+        ('cbrt(', ' ^ 1⁄'),
+        (' ^ 1⁄', ' ^ '),
+    ),
+    '/': ((' / ', '⁄'), ('⁄', ' mod '), (' mod ', ' / ')),
+    '%': (('% ', '‰ '), ('‰ ', '% ')),
+    '󱹱': (('󱹱 ', '󱹲 '), ('󱹲 ', '󱹱 ')),
+    'τ': (('τ', 'π'), ('π', 'τ')),
+    'π': (('π', 'τ'), ('τ', 'π')),
+    'e': (('e', 'ln('), ('ln(', 'lsez('), ('lsez(', 'ldec('), ('ldec(', 'e')),
+    'ln(': (('ln(', 'e'), ('e', 'lsez('), ('lsez(', 'ldec('), ('ldec(', 'ln(')),
+    'lsez(': (('lsez(', 'ldec('), ('ldec(', 'lsez(')),
+    'ldec(': (('ldec(', 'lsez('), ('lsez(', 'ldec(')),
+    'SIN(': (('asin(', 'CSC('), ('SIN(', 'asin('), ('acsc(', 'SIN('), ('CSC(', 'acsc(')),
+    'COS(': (('acos(', 'SEC('), ('COS(', 'acos('), ('asec(', 'COS('), ('SEC(', 'asec(')),
+    'TAN(': (('atan(', 'COT('), ('TAN(', 'atan('), ('acot(', 'TAN('), ('COT(', 'acot(')),
+}
+
+#
+# These are erased as a whole by the backspace
+#
+_BACKSPACE_WHOLE = re.compile(r'(arc[a-z]{3}\(|a[a-z]{3}\(|[A-Z]{3}\(|ln\(|lsez\(|ldec\(|lbin\(|sqrt\(?|cbrt\(?|mod|\u200b?[²³]|.)\s*$', re.DOTALL)
+
+
+def _apply_key(expression: str, value: str, decimal: bool, currency_mode: bool) -> str:
+    """
+    Returns the new expression after a key is pressed
+    """
+    if not value:
+        return expression
+
+    if value == 'C':
+        return '0'
+
+    if value == '⌫':
+        return _BACKSPACE_WHOLE.sub('', expression.rstrip(), count=1).rstrip() or '0'
+
+    if value == '.':
+        separator = ';' if currency_mode and not decimal else '.'
+        number = re.search(r'[0-9_.;]*$', expression).group(0)
+
+        if separator == ';':
+            if ';' in number:
+                return expression
+
+        elif '..' in number:
+            return expression
+
+        elif '.' in number and not number.endswith('.'):
+            #
+            # Starts the recurring digits
+            #
+            return expression + '..'
+
+        return expression + ('' if number else '0') + separator
+
+    for ending, replacement in _KEY_CYCLES.get(value, ()):
+        if expression.endswith(ending):
+            return expression[:-len(ending)] + replacement
+
+    if expression in ('', '0'):
+        if value in ('±', '00'):
+            return '0'
+
+        #
+        # Numbers, constants, functions and the negative sign replace the zero,
+        # the other operators use it
+        #
+        if value in ('+', '*', '/', '^', '%', '󱹱', ')'):
+            return '0' + value
+
+        return value
+
+    return expression + value
+
+
 @app.route('/calculator/process', methods=['POST'])
 def api_calculator_process() -> dict:
     dados = json.loads(request.data.decode('utf-8'))
@@ -114,232 +201,21 @@ def api_calculator_process() -> dict:
 
     # calculator.debug = True
 
-    if not dados['value']:
-        calculator.expression = dados['expression']
-    elif dados['value'] == '=':
-        calculator.expression = dados['expression']
-        calculator.eval_expression()
-    elif dados['value'] == 'C':
-        calculator.expression = '0'
-    elif dados['value'] == '⌫':
-        if len(dados['expression']) <= 1:
-            calculator.expression = '0'
-        elif dados['expression'].endswith('ln('):
-            calculator.expression = dados['expression'].strip()[:-3]
-        elif dados['expression'].endswith('lsez('):
-            calculator.expression = dados['expression'].strip()[:-5]
-        elif dados['expression'].endswith('ldec('):
-            calculator.expression = dados['expression'].strip()[:-5]
-        elif dados['expression'].endswith('lbin('):
-            calculator.expression = dados['expression'].strip()[:-5]
-        elif dados['expression'].endswith('SIN('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arcsin('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith('CSC('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arccsc('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith('COS('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arccos('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith('SEC('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arcsec('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith('TAN('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arctan('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith('cot('):
-            calculator.expression = dados['expression'].strip()[:-4]
-        elif dados['expression'].endswith('arccot('):
-            calculator.expression = dados['expression'].strip()[:-7]
-        elif dados['expression'].endswith(' mod '):
-            calculator.expression = dados['expression'].strip()[:-5]
+    #
+    # The keys pressed while the previous request was being processed
+    # come all together, in the order they were pressed
+    #
+    values = dados.get('values') or [dados.get('value', '')]
+    expression = dados['expression']
+
+    for value in values:
+        if value == '=':
+            calculator.expression = expression
+            calculator.eval_expression()
         else:
-            calculator.expression = dados['expression'].strip()[:-1]
+            calculator.expression = _apply_key(expression, value, calculator.decimal, dados['currency_mode'])
 
-    elif dados['value'] == '.' and (not calculator.decimal) and dados['currency_mode']:
-        if dados['expression'].endswith(';'):
-            pass
-
-        elif ';' in dados['expression'] and dados['expression'][-1] != ';':
-            if ' ' in dados['expression']:
-                parts = dados['expression'].split(' ')[-1].replace('_', '').split(';')
-            else:
-                parts = dados['expression'].replace('_', '').split(';')
-
-            if len(parts) >= 2 and parts[-1].isdigit() and parts[-2].isdigit():
-                pass
-
-            elif parts[-1].isdigit():
-                calculator.expression = dados['expression'] + ';'
-
-        else:
-            calculator.expression = dados['expression'] + ';'
-
-    elif dados['value'] == '.' and not dados['currency_mode']:
-        if dados['expression'].endswith('..'):
-            pass
-
-        elif '.' in dados['expression'] and dados['expression'][-1] != '.':
-            if ' ' in dados['expression']:
-                parts = dados['expression'].split(' ')[-1].replace('_', '').split('.')
-            else:
-                parts = dados['expression'].replace('_', '').split('.')
-
-            if len(parts) >= 2 and parts[-1].isdigit() and parts[-2].isdigit():
-                calculator.expression = dados['expression'] + dados['value'] + dados['value']
-            elif parts[-1].isdigit():
-                calculator.expression = dados['expression'] + dados['value']
-
-        else:
-            calculator.expression = dados['expression'] + dados['value']
-
-    elif dados['value'] == '*' and dados['expression'].endswith('* '):
-        calculator.expression = dados['expression'][:-2] + '! '
-
-    elif dados['value'] == '*' and dados['expression'].endswith('! '):
-        calculator.expression = dados['expression'][:-2] + '* '
-
-    elif dados['value'] == '^' and dados['expression'].endswith('^ '):
-        calculator.expression = dados['expression'][:-2] + '\u200b²'
-
-    elif dados['value'] == '^' and dados['expression'].endswith('\u200b²'):
-        calculator.expression = dados['expression'][:-2] + 'sqrt('
-
-    elif dados['value'] == '^' and dados['expression'].endswith('sqrt('):
-        calculator.expression = dados['expression'][:-5] + '\u200b³'
-
-    elif dados['value'] == '^' and dados['expression'].endswith('\u200b³'):
-        calculator.expression = dados['expression'][:-2] + 'cbrt('
-
-    elif dados['value'] == '^' and dados['expression'].endswith('cbrt('):
-        calculator.expression = dados['expression'][:-5] + '^ 1⁄'
-
-    elif dados['value'] == '^' and dados['expression'].endswith('^ 1⁄'):
-        calculator.expression = dados['expression'][:-5] + '^ '
-
-    elif dados['value'] == '/' and dados['expression'].endswith(' / '):
-        calculator.expression = dados['expression'][:-3] + '⁄'
-
-    elif dados['value'] == '/' and dados['expression'].endswith('⁄'):
-        calculator.expression = dados['expression'][:-1] + ' mod '
-
-    elif dados['value'] == '/' and dados['expression'].endswith(' mod '):
-        calculator.expression = dados['expression'][:-1] + ' / '
-
-    elif dados['value'] == '%' and dados['expression'].endswith('% '):
-        calculator.expression = dados['expression'][:-2] + '‰ '
-
-    elif dados['value'] == '%' and dados['expression'].endswith('‰ '):
-        calculator.expression = dados['expression'][:-2] + '% '
-
-    elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹱 '):
-        calculator.expression = dados['expression'][:-2] + '󱹲 '
-
-    elif dados['value'] == '󱹱' and dados['expression'].endswith('󱹲 '):
-        calculator.expression = dados['expression'][:-2] + '󱹱 '
-
-    elif dados['value'] == 'τ' and dados['expression'].endswith('τ'):
-        calculator.expression = dados['expression'][:-1] + 'π'
-
-    elif dados['value'] == 'τ' and dados['expression'].endswith('π'):
-        calculator.expression = dados['expression'][:-1] + 'τ'
-
-    elif dados['value'] == 'π' and dados['expression'].endswith('π'):
-        calculator.expression = dados['expression'][:-1] + 'τ'
-
-    elif dados['value'] == 'π' and dados['expression'].endswith('τ'):
-        calculator.expression = dados['expression'][:-1] + 'π'
-
-    elif dados['value'] == 'e' and dados['expression'].endswith('e'):
-        calculator.expression = dados['expression'][:-1] + 'ln('
-
-    elif dados['value'] == 'e' and dados['expression'].endswith('ln('):
-        calculator.expression = dados['expression'][:-3] + 'lsez('
-
-    elif dados['value'] == 'e' and dados['expression'].endswith('lsez('):
-        calculator.expression = dados['expression'][:-5] + 'ldec('
-
-    elif dados['value'] == 'e' and dados['expression'].endswith('ldec('):
-        calculator.expression = dados['expression'][:-5] + 'e'
-
-    elif dados['value'] == 'ln(' and dados['expression'].endswith('ln('):
-        calculator.expression = dados['expression'][:-3] + 'e'
-
-    elif dados['value'] == 'ln(' and dados['expression'].endswith('e'):
-        calculator.expression = dados['expression'][:-3] + 'lsez('
-
-    elif dados['value'] == 'ln(' and dados['expression'].endswith('lsez('):
-        calculator.expression = dados['expression'][:-5] + 'ldec('
-
-    elif dados['value'] == 'ln(' and dados['expression'].endswith('ldec('):
-        calculator.expression = dados['expression'][:-5] + 'ln('
-
-    elif dados['value'] == 'lsez(' and dados['expression'].endswith('lsez('):
-        calculator.expression = dados['expression'][:-5] + 'ldec('
-
-    elif dados['value'] == 'lsez(' and dados['expression'].endswith('ldec('):
-        calculator.expression = dados['expression'][:-5] + 'lsez('
-
-    elif dados['value'] == 'ldec(' and dados['expression'].endswith('ldec('):
-        calculator.expression = dados['expression'][:-5] + 'lsez('
-
-    elif dados['value'] == 'ldec(' and dados['expression'].endswith('lsez('):
-        calculator.expression = dados['expression'][:-5] + 'ldec('
-
-    elif dados['value'] == 'SIN(' and dados['expression'].endswith('SIN('):
-        calculator.expression = dados['expression'][:-4] + 'asin('
-
-    elif dados['value'] == 'SIN(' and dados['expression'].endswith('asin('):
-        calculator.expression = dados['expression'][:-5] + 'CSC('
-
-    elif dados['value'] == 'SIN(' and dados['expression'].endswith('CSC('):
-        calculator.expression = dados['expression'][:-4] + 'acsc('
-
-    elif dados['value'] == 'SIN(' and dados['expression'].endswith('acsc('):
-        calculator.expression = dados['expression'][:-5] + 'SIN('
-
-    elif dados['value'] == 'COS(' and dados['expression'].endswith('COS('):
-        calculator.expression = dados['expression'][:-4] + 'acos('
-
-    elif dados['value'] == 'COS(' and dados['expression'].endswith('acos('):
-        calculator.expression = dados['expression'][:-5] + 'SEC('
-
-    elif dados['value'] == 'COS(' and dados['expression'].endswith('SEC('):
-        calculator.expression = dados['expression'][:-4] + 'asec('
-
-    elif dados['value'] == 'COS(' and dados['expression'].endswith('asec('):
-        calculator.expression = dados['expression'][:-5] + 'COS('
-
-    elif dados['value'] == 'TAN(' and dados['expression'].endswith('TAN('):
-        calculator.expression = dados['expression'][:-4] + 'atan('
-
-    elif dados['value'] == 'TAN(' and dados['expression'].endswith('atan('):
-        calculator.expression = dados['expression'][:-5] + 'COT('
-
-    elif dados['value'] == 'TAN(' and dados['expression'].endswith('COT('):
-        calculator.expression = dados['expression'][:-4] + 'acot('
-
-    elif dados['value'] == 'TAN(' and dados['expression'].endswith('acot('):
-        calculator.expression = dados['expression'][:-5] + 'TAN('
-
-    else:
-        if dados['expression'] == '0':
-            if dados['value'] == '.':
-                calculator.expression = dados['expression'] + dados['value']
-            elif dados['expression'] in '0123456789↊↋':
-                calculator.expression = dados['value']
-            elif '(' in dados['value']:
-                calculator.expression = dados['value']
-            else:
-                calculator.expression = dados['expression'] + dados['value']
-
-        else:
-            calculator.expression = dados['expression'] + dados['value']
+        expression = calculator.expression
 
     display = calculator.display
 

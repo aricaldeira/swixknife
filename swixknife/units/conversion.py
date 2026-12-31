@@ -191,6 +191,7 @@ def _identify_validate_decimal_unit(decimal_unit: str, sezimal_unit: str = None)
     return dp, du, dpf, da
 
 
+@sezimal_context.preserved()
 def _identify_validate_prefix_unit(sezimal_unit: str, decimal_unit: str):
     sp, su, spf = _identify_validate_sezimal_unit(sezimal_unit)
     dp, du, dpf, da = _identify_validate_decimal_unit(decimal_unit, su)
@@ -207,6 +208,7 @@ def _identify_validate_prefix_unit(sezimal_unit: str, decimal_unit: str):
     return factor, da
 
 
+@sezimal_context.preserved()
 def sezimal_to_decimal_unit(measure: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction, sezimal_unit: str, decimal_unit: str, return_fraction: bool = False, simplify_fraction: bool = True, precision: str | int | Decimal | Sezimal | SezimalInteger = None) -> Sezimal | SezimalInteger | SezimalFraction:
     factor, adjust = _identify_validate_prefix_unit(sezimal_unit, decimal_unit)
 
@@ -252,6 +254,7 @@ INTERCHANGEABLE_UNITS = {
     'fuel_consumption': ('clt', 'pbt'),
 }
 
+@sezimal_context.preserved()
 def sezimal_to_sezimal_unit(measure: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction, sezimal_unit_1: str, sezimal_unit_2, return_fraction: bool = False, simplify_fraction: bool = True, precision: str | int | Decimal | Sezimal | SezimalInteger = None) -> Sezimal | SezimalInteger | SezimalFraction:
     sp_1, su_1, spf_1 = _identify_validate_sezimal_unit(sezimal_unit_1)
     sp_2, su_2, spf_2 = _identify_validate_sezimal_unit(sezimal_unit_2)
@@ -336,6 +339,7 @@ def sezimal_to_sezimal_unit(measure: str | int | float | Decimal | Sezimal | Sez
     return measure
 
 
+@sezimal_context.preserved()
 def decimal_to_sezimal_unit(measure: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction, decimal_unit: str, sezimal_unit: str, return_fraction: bool = False, simplify_fraction: bool = True, precision: str | int | Decimal | Sezimal | SezimalInteger = None) -> Sezimal | SezimalInteger | SezimalFraction:
     factor, adjust = _identify_validate_prefix_unit(sezimal_unit, decimal_unit)
 
@@ -373,6 +377,7 @@ def decimal_to_sezimal_unit(measure: str | int | float | Decimal | Sezimal | Sez
     return measure
 
 
+@sezimal_context.preserved()
 def decimal_to_decimal_unit(measure: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction, decimal_unit_1: str, decimal_unit_2: str, return_fraction: bool = False, simplify_fraction: bool = True, precision: str | int | Decimal | Sezimal | SezimalInteger = None) -> Sezimal | SezimalInteger | SezimalFraction:
     sezimal_unit_1 = ''
     sezimal_unit_2 = ''

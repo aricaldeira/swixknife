@@ -2,6 +2,9 @@
 
 __all__ = ('SezimalCalculator',)
 
+import ast
+import math
+from contextlib import contextmanager
 from decimal import Decimal, localcontext
 from fractions import Fraction as DecimalFraction
 
@@ -19,6 +22,52 @@ from ..functions.trigonometry import *
 from ..localization import SezimalLocale, sezimal_locale
 
 from .operations import *
+
+
+#
+# Precision used for the calculations in base ten,
+# the results are rounded to the number of places chosen
+#
+_DECIMAL_CALCULATION_PRECISION = 400
+
+#
+# Maximum number of (sezimal) digits of a result, bigger numbers
+# would take too long to be calculated and displayed
+#
+_MAXIMUM_DIGITS = 10_000
+
+
+class _SafeOperations(ast.NodeTransformer):
+    """
+    Replaces the operations that need special care with the calculator’s methods
+    """
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+
+        if isinstance(node.op, ast.Pow):
+            return self._call('_power', node.left, node.right)
+        elif isinstance(node.op, ast.Mod):
+            return self._call('_modulo', node.left, node.right)
+
+        return node
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+
+        if isinstance(node.func, ast.Attribute):
+            if node.func.attr == 'factorial':
+                return self._call('_factorial', node.func.value)
+            elif node.func.attr == 'per':
+                return self._call('_per', node.func.value, *node.args)
+
+        return node
+
+    def _call(self, method, *args):
+        return ast.Call(
+            func=ast.Attribute(value=ast.Name(id='self', ctx=ast.Load()), attr=method, ctx=ast.Load()),
+            args=list(args),
+            keywords=[],
+        )
 
 
 class SezimalCalculator:
@@ -62,10 +111,26 @@ class SezimalCalculator:
             self._prepare_expression()
         else:
             try:
-                self._prepare_expression()
+                with self._calculation_context():
+                    self._prepare_expression()
+
                 self.error = False
-            except:
+            except Exception:
                 self._set_error()
+
+    @contextmanager
+    def _calculation_context(self):
+        """
+        The precision settings are global (sezimal) and per thread (decimal),
+        so they’re always explicitly set, and restored at the end
+        """
+        with sezimal_context.preserved(), localcontext() as context:
+            if self.decimal:
+                context.prec = _DECIMAL_CALCULATION_PRECISION
+            else:
+                context.prec = sezimal_context.decimal_precision + 1
+
+            yield
 
     @property
     def sezimal_expression(self):
@@ -439,8 +504,13 @@ class SezimalCalculator:
             text = _OPERATOR[o]
             exp = exp.replace(o, text)
 
-        parenthesis_opened = 0
-        trigonometry_opened = 0
+        #
+        # One item for each parenthesis still opened:
+        # 'angle', the argument is an angle;
+        # 'ratio', the argument of an inverse trigonometric function;
+        # '', plain parenthesis
+        #
+        parentheses = []
 
         prepared_expression = ''
         display = ''
@@ -452,19 +522,7 @@ class SezimalCalculator:
         parts = exp.split()
 
         if parts and parts[-1] == '__PLUS_MINUS__':
-            parts = parts[:-1]
-
-            if len(parts) >= 2:
-                if parts[-2] == '__SUBTRACT__':
-                    last_part = parts[-1]
-                    parts = parts[0:-2]
-                    parts.append(last_part)
-
-                else:
-                    parts[-1] = '-' + parts[-1]
-
-            else:
-                parts[-1] = '-' + parts[-1]
+            parts = self._invert_sign(parts[:-1])
 
         previous_part = ''
 
@@ -475,7 +533,13 @@ class SezimalCalculator:
                 continue
 
             if part in _IN_PREPARED_EXPRESSION_OPERATION:
-                prepared_expression += _IN_PREPARED_EXPRESSION_OPERATION[part]
+                if part in _PER_OPERATIONS and (self.decimal or not self.currency_mode):
+                    #
+                    # 5% applies to the number before it only, so that 100 ÷ 5% = 2000
+                    #
+                    prepared_expression += '.per(' + _IN_PREPARED_EXPRESSION_OPERATION[part][1:] + ')'
+                else:
+                    prepared_expression += _IN_PREPARED_EXPRESSION_OPERATION[part]
 
                 if part in _PER_OPERATIONS:
                     sezimal_expression += f'{_NICE_OPERATION[part]} '
@@ -539,17 +603,14 @@ class SezimalCalculator:
                         decimal_display = decimal_display.replace(symbol, display_text)
                         decimal_expression = decimal_expression.replace(symbol, expression_text)
 
-                if part in _TRIGONOMETRIC_FUNCTION:
-                    trigonometry_opened += 1
-                    parenthesis_opened += 1
-
-                if (not parenthesis_opened) and part == '__LEFT_PARENTHESIS__':
-                    parenthesis_opened += 1
-                elif parenthesis_opened and part == '__RIGHT_PARENTHESIS__':
-                    parenthesis_opened -= 1
-
-                    if trigonometry_opened > 0:
-                        trigonometry_opened -= 1
+                if part in _INVERSE_TRIGONOMETRIC_FUNCTION:
+                    parentheses.append('ratio')
+                elif part in _TRIGONOMETRIC_FUNCTION:
+                    parentheses.append('angle')
+                elif part == '__LEFT_PARENTHESIS__':
+                    parentheses.append('')
+                elif part == '__RIGHT_PARENTHESIS__' and parentheses:
+                    parentheses.pop()
 
                 continue
 
@@ -557,6 +618,11 @@ class SezimalCalculator:
                 continue
 
             previous_part = part
+
+            #
+            # The innermost trigonometric function defines what the number is
+            #
+            argument = next((item for item in reversed(parentheses) if item), '')
 
             if part in _CONSTANTS:
                 prepared_expression += part
@@ -591,7 +657,7 @@ class SezimalCalculator:
                 decimal_display += self._format_decimal(part, display=True, part=part)
                 decimal_expression += self._format_decimal(part, part=part)
 
-                if trigonometry_opened and self.angle and self.decimal_angle:
+                if argument == 'angle' and self.angle and self.decimal_angle:
                     if self.angle.endswith('mdl'):
                         number = decimal_to_sezimal_unit(number, self.decimal_angle, self.angle, return_fraction=self.angle_as_fraction)
                     else:
@@ -600,7 +666,7 @@ class SezimalCalculator:
                     if not self.angle_as_fraction:
                         number = round(number, self._sezimal_precision)
 
-                elif self.unit and self.decimal_unit:
+                elif self.unit and self.decimal_unit and argument != 'ratio':
                     number = decimal_to_sezimal_unit(number, self.decimal_unit, self.unit, return_fraction=self.unit_as_fraction)
 
                     if not self.unit_as_fraction:
@@ -661,18 +727,16 @@ class SezimalCalculator:
                     niftimal_display += self._format_niftimal(cleaned_part, part=part)
                     sezimal_expression += self._format_sezimal(part, part=part)
 
-                if trigonometry_opened and self.angle and self.decimal_angle:
+                if argument == 'angle' and self.angle and self.decimal_angle:
                     if self.angle.endswith('mdl'):
                         number = sezimal_to_decimal_unit(number, self.angle, self.decimal_angle, return_fraction=self.angle_as_fraction)
                     else:
                         number = decimal_to_decimal_unit(number, self.angle, self.decimal_angle, return_fraction=self.angle_as_fraction)
 
                     if not self.angle_as_fraction:
-                        with localcontext() as context:
-                            context.prec = int(self._decimal_precision)
-                            number = round(number.decimal, int(self._decimal_precision))
+                        number = round(number.decimal, int(self._decimal_precision))
 
-                elif self.unit and self.decimal_unit:
+                elif self.unit and self.decimal_unit and argument != 'ratio':
                     number = sezimal_to_decimal_unit(number, self.unit, self.decimal_unit, return_fraction=self.unit_as_fraction)
 
                     if not self.unit_as_fraction:
@@ -698,8 +762,7 @@ class SezimalCalculator:
                 decimal_display += self._format_decimal(number, display=True)
                 decimal_expression += self._format_decimal(number)
 
-        for i in range(parenthesis_opened):
-            prepared_expression += ')'
+        prepared_expression += ')' * len(parentheses)
 
         if self.sezimal_digits:
             display = display.replace('lbin', 'log󱹊')
@@ -744,40 +807,122 @@ class SezimalCalculator:
             return
 
         if self.debug:
-            #
-            # Take care of the mod to % operator change
-            #
-            sezimal_context.use_ultra_precision()
-            response = eval(self._prepared_expression.replace('mod', '%'))
-            sezimal_context.back_to_regular_precision()
+            self._eval_prepared_expression()
+            return
+
+        try:
+            self._eval_prepared_expression()
+        except Exception:
+            self._set_error()
+
+    def _eval_prepared_expression(self):
+        with self._calculation_context():
+            tree = ast.parse(self._prepared_expression, mode='eval')
+            tree = ast.fix_missing_locations(_SafeOperations().visit(tree))
+
+            names = {
+                '__builtins__': {},
+                'self': self,
+                'Decimal': Decimal,
+                'Sezimal': Sezimal,
+                'SezimalFraction': SezimalFraction,
+                'SezimalDecimalUnit': SezimalDecimalUnit,
+            }
 
             if self.decimal:
-                if type(response) == Sezimal:
-                    response = round(round(response, self._sezimal_precision).decimal, int(self._decimal_precision))
-                elif type(response) == Decimal:
-                    response = round(response, int(self._decimal_precision))
+                names.update(_DECIMAL_CONSTANTS)
+            else:
+                names.update({'e': e, 'π': π, 'τ': τ, 'φ': φ})
 
-                self.expression = self._format_decimal(response)
+            response = eval(compile(tree, '<calculator>', 'eval'), names)
+
+            if self.decimal:
+                if type(response) != Decimal:
+                    response = response.decimal
+
+                response = round(response, int(self._decimal_precision))
+                expression = self._format_decimal(response)
             else:
                 if type(response) != SezimalFraction:
                     response = round(response, self._sezimal_precision)
-                self.expression = self._format_sezimal(response)
 
-        else:
-            try:
-                response = eval(self._prepared_expression)
+                expression = self._format_sezimal(response)
 
-                if self.decimal:
-                    if type(response) != DecimalFraction:
-                        response = round(response, int(self._decimal_precision))
-                    self.expression = self._format_decimal(response)
-                else:
-                    if type(response) != SezimalFraction:
-                        response = round(response, self._sezimal_precision)
-                    self.expression = self._format_sezimal(response)
+        self.expression = expression
 
-            except:
-                self._set_error()
+    def _invert_sign(self, parts: list[str]) -> list[str]:
+        #
+        # Only numbers and constants have their sign inverted
+        #
+        if (not parts) or parts[-1] in _IN_PREPARED_EXPRESSION_OPERATION:
+            return parts
+
+        number = parts[-1]
+
+        if len(parts) >= 2 and parts[-2] in ('__SUBTRACT__', '__ADD__'):
+            #
+            # Is it an operation between two numbers, or only a sign?
+            #
+            binary = len(parts) >= 3 and (
+                parts[-3] not in _IN_PREPARED_EXPRESSION_OPERATION
+                or parts[-3] in ('__RIGHT_PARENTHESIS__', '__SQUARE__', '__CUBE__', '__FACTORIAL__')
+                or parts[-3] in _PER_OPERATIONS
+            )
+
+            if parts[-2] == '__SUBTRACT__':
+                return parts[:-2] + (['__ADD__'] if binary else []) + [number]
+
+            if binary:
+                return parts[:-2] + ['__SUBTRACT__', number]
+
+        return parts[:-1] + ['__SUBTRACT__', number]
+
+    def _power(self, base, exponent):
+        if isinstance(base, Sezimal) and not isinstance(base, SezimalDecimalUnit):
+            size = abs(base.decimal)
+
+            if size not in (0, 1):
+                digits = abs(float(size.ln() * exponent.decimal)) / math.log(6)
+
+                if digits > _MAXIMUM_DIGITS:
+                    raise OverflowError('The result is too big')
+
+        return base ** exponent
+
+    def _modulo(self, dividend, divisor):
+        if type(dividend) == Decimal:
+            return dividend % divisor
+
+        if isinstance(dividend, SezimalDecimalUnit) or (dividend.is_integer() and divisor.is_integer()):
+            return dividend % divisor
+
+        #
+        # Sezimal’s modulo considers only the integer part of the numbers
+        #
+        return dividend - (divisor * (dividend / divisor).trunc(0))
+
+    def _factorial(self, number):
+        decimal = number if type(number) == Decimal else number.decimal
+
+        if decimal < 0 or decimal != int(decimal):
+            raise ValueError('The factorial is only defined for natural numbers')
+
+        if math.lgamma(int(decimal) + 1) / math.log(6) > _MAXIMUM_DIGITS:
+            raise OverflowError('The result is too big')
+
+        if type(number) == Decimal:
+            return Decimal(math.factorial(int(number)))
+
+        #
+        # An int would have its digits taken as sezimal digits
+        #
+        return SezimalInteger(Decimal(math.factorial(int(decimal))))
+
+    def _per(self, number, divisor):
+        if type(number) == Decimal:
+            return number / divisor.decimal
+
+        return number / divisor
 
     def _set_error(self):
         self.expression = ''
@@ -816,7 +961,11 @@ class SezimalCalculator:
 
     def cbrt(self, number):
         if type(number) == Decimal:
-            return number ** Decimal(validate_clean_decimal('0..3'))
+            res = abs(number) ** (Decimal(1) / 3)
+            return -res if number < 0 else res
+
+        if number < 0:
+            return (number * -1).cbrt() * -1
 
         return number.cbrt()
 
@@ -826,7 +975,7 @@ class SezimalCalculator:
     #
     def SIN(self, number):
         if self.decimal:
-            res = sin(number, self.decimal_angle)
+            res = sin(number, self.decimal_angle).decimal
         else:
             res = sin(number, self.angle)
         return res
@@ -834,7 +983,7 @@ class SezimalCalculator:
 
     def arcsin(self, number):
         if self.decimal:
-            res = arcsin(number, self.decimal_angle)
+            res = arcsin(number, self.decimal_angle).decimal
         else:
             res = arcsin(number, self.angle)
         return res
@@ -842,7 +991,7 @@ class SezimalCalculator:
 
     def asin(self, number):
         if self.decimal:
-            res = asin(number, self.decimal_angle)
+            res = asin(number, self.decimal_angle).decimal
         else:
             res = asin(number, self.angle)
         return res
@@ -850,7 +999,7 @@ class SezimalCalculator:
 
     def CSC(self, number):
         if self.decimal:
-            res = csc(number, self.decimal_angle)
+            res = csc(number, self.decimal_angle).decimal
         else:
             res = csc(number, self.angle)
         return res
@@ -858,7 +1007,7 @@ class SezimalCalculator:
 
     def arccsc(self, number):
         if self.decimal:
-            res = arccsc(number, self.decimal_angle)
+            res = arccsc(number, self.decimal_angle).decimal
         else:
             res = arccsc(number, self.angle)
         return res
@@ -866,7 +1015,7 @@ class SezimalCalculator:
 
     def acsc(self, number):
         if self.decimal:
-            res = acsc(number, self.decimal_angle)
+            res = acsc(number, self.decimal_angle).decimal
         else:
             res = acsc(number, self.angle)
         return res
@@ -874,7 +1023,7 @@ class SezimalCalculator:
 
     def COS(self, number):
         if self.decimal:
-            res = cos(number, self.decimal_angle)
+            res = cos(number, self.decimal_angle).decimal
         else:
             res = cos(number, self.angle)
         return res
@@ -882,7 +1031,7 @@ class SezimalCalculator:
 
     def arccos(self, number):
         if self.decimal:
-            res = arccos(number, self.decimal_angle)
+            res = arccos(number, self.decimal_angle).decimal
         else:
             res = arccos(number, self.angle)
         return res
@@ -890,7 +1039,7 @@ class SezimalCalculator:
 
     def acos(self, number):
         if self.decimal:
-            res = acos(number, self.decimal_angle)
+            res = acos(number, self.decimal_angle).decimal
         else:
             res = acos(number, self.angle)
         return res
@@ -898,7 +1047,7 @@ class SezimalCalculator:
 
     def SEC(self, number):
         if self.decimal:
-            res = sec(number, self.decimal_angle)
+            res = sec(number, self.decimal_angle).decimal
         else:
             res = sec(number, self.angle)
         return res
@@ -906,7 +1055,7 @@ class SezimalCalculator:
 
     def arcsec(self, number):
         if self.decimal:
-            res = arcsec(number, self.decimal_angle)
+            res = arcsec(number, self.decimal_angle).decimal
         else:
             res = arcsec(number, self.angle)
         return res
@@ -914,7 +1063,7 @@ class SezimalCalculator:
 
     def asec(self, number):
         if self.decimal:
-            res = asec(number, self.decimal_angle)
+            res = asec(number, self.decimal_angle).decimal
         else:
             res = asec(number, self.angle)
         return res
@@ -922,7 +1071,7 @@ class SezimalCalculator:
 
     def TAN(self, number):
         if self.decimal:
-            res = tan(number, self.decimal_angle)
+            res = tan(number, self.decimal_angle).decimal
         else:
             res = tan(number, self.angle)
         return res
@@ -930,7 +1079,7 @@ class SezimalCalculator:
 
     def arctan(self, number):
         if self.decimal:
-            res = arctan(number, self.decimal_angle)
+            res = arctan(number, self.decimal_angle).decimal
         else:
             res = arctan(number, self.angle)
         return res
@@ -938,7 +1087,7 @@ class SezimalCalculator:
 
     def atan(self, number):
         if self.decimal:
-            res = atan(number, self.decimal_angle)
+            res = atan(number, self.decimal_angle).decimal
         else:
             res = atan(number, self.angle)
         return res
@@ -946,7 +1095,7 @@ class SezimalCalculator:
 
     def COT(self, number):
         if self.decimal:
-            res = cot(number, self.decimal_angle)
+            res = cot(number, self.decimal_angle).decimal
         else:
             res = cot(number, self.angle)
         return res
@@ -954,7 +1103,7 @@ class SezimalCalculator:
 
     def arccot(self, number):
         if self.decimal:
-            res = arccot(number, self.decimal_angle)
+            res = arccot(number, self.decimal_angle).decimal
         else:
             res = arccot(number, self.angle)
         return res
@@ -962,7 +1111,7 @@ class SezimalCalculator:
 
     def acot(self, number):
         if self.decimal:
-            res = acot(number, self.decimal_angle)
+            res = acot(number, self.decimal_angle).decimal
         else:
             res = acot(number, self.angle)
         return res
@@ -970,7 +1119,7 @@ class SezimalCalculator:
 
     def SINH(self, number):
         if self.decimal:
-            res = sinh(number, self.decimal_angle)
+            res = sinh(number, self.decimal_angle).decimal
         else:
             res = sinh(number, self.angle)
         return res
@@ -978,7 +1127,7 @@ class SezimalCalculator:
 
     def arcsinh(self, number):
         if self.decimal:
-            res = arcsinh(number, self.decimal_angle)
+            res = arcsinh(number, self.decimal_angle).decimal
         else:
             res = arcsinh(number, self.angle)
         return res
@@ -986,7 +1135,7 @@ class SezimalCalculator:
 
     def asinh(self, number):
         if self.decimal:
-            res = asinh(number, self.decimal_angle)
+            res = asinh(number, self.decimal_angle).decimal
         else:
             res = asinh(number, self.angle)
         return res
@@ -994,7 +1143,7 @@ class SezimalCalculator:
 
     def CSCH(self, number):
         if self.decimal:
-            res = csch(number, self.decimal_angle)
+            res = csch(number, self.decimal_angle).decimal
         else:
             res = csch(number, self.angle)
         return res
@@ -1002,7 +1151,7 @@ class SezimalCalculator:
 
     def arccsch(self, number):
         if self.decimal:
-            res = arccsch(number, self.decimal_angle)
+            res = arccsch(number, self.decimal_angle).decimal
         else:
             res = arccsch(number, self.angle)
         return res
@@ -1010,7 +1159,7 @@ class SezimalCalculator:
 
     def acsch(self, number):
         if self.decimal:
-            res = acsch(number, self.decimal_angle)
+            res = acsch(number, self.decimal_angle).decimal
         else:
             res = acsch(number, self.angle)
         return res
@@ -1018,7 +1167,7 @@ class SezimalCalculator:
 
     def COSH(self, number):
         if self.decimal:
-            res = cosh(number, self.decimal_angle)
+            res = cosh(number, self.decimal_angle).decimal
         else:
             res = cosh(number, self.angle)
         return res
@@ -1026,7 +1175,7 @@ class SezimalCalculator:
 
     def arccosh(self, number):
         if self.decimal:
-            res = arccosh(number, self.decimal_angle)
+            res = arccosh(number, self.decimal_angle).decimal
         else:
             res = arccosh(number, self.angle)
         return res
@@ -1034,7 +1183,7 @@ class SezimalCalculator:
 
     def acosh(self, number):
         if self.decimal:
-            res = acosh(number, self.decimal_angle)
+            res = acosh(number, self.decimal_angle).decimal
         else:
             res = acosh(number, self.angle)
         return res
@@ -1042,7 +1191,7 @@ class SezimalCalculator:
 
     def SECH(self, number):
         if self.decimal:
-            res = sech(number, self.decimal_angle)
+            res = sech(number, self.decimal_angle).decimal
         else:
             res = sech(number, self.angle)
         return res
@@ -1050,7 +1199,7 @@ class SezimalCalculator:
 
     def arcsech(self, number):
         if self.decimal:
-            res = arcsech(number, self.decimal_angle)
+            res = arcsech(number, self.decimal_angle).decimal
         else:
             res = arcsech(number, self.angle)
         return res
@@ -1058,7 +1207,7 @@ class SezimalCalculator:
 
     def asech(self, number):
         if self.decimal:
-            res = asech(number, self.decimal_angle)
+            res = asech(number, self.decimal_angle).decimal
         else:
             res = asech(number, self.angle)
         return res
@@ -1066,7 +1215,7 @@ class SezimalCalculator:
 
     def TANH(self, number):
         if self.decimal:
-            res = tanh(number, self.decimal_angle)
+            res = tanh(number, self.decimal_angle).decimal
         else:
             res = tanh(number, self.angle)
         return res
@@ -1074,7 +1223,7 @@ class SezimalCalculator:
 
     def arctanh(self, number):
         if self.decimal:
-            res = arctanh(number, self.decimal_angle)
+            res = arctanh(number, self.decimal_angle).decimal
         else:
             res = arctanh(number, self.angle)
         return res
@@ -1082,7 +1231,7 @@ class SezimalCalculator:
 
     def atanh(self, number):
         if self.decimal:
-            res = atanh(number, self.decimal_angle)
+            res = atanh(number, self.decimal_angle).decimal
         else:
             res = atanh(number, self.angle)
         return res
@@ -1090,7 +1239,7 @@ class SezimalCalculator:
 
     def COTH(self, number):
         if self.decimal:
-            res = coth(number, self.decimal_angle)
+            res = coth(number, self.decimal_angle).decimal
         else:
             res = coth(number, self.angle)
         return res
@@ -1098,7 +1247,7 @@ class SezimalCalculator:
 
     def arccoth(self, number):
         if self.decimal:
-            res = arccoth(number, self.decimal_angle)
+            res = arccoth(number, self.decimal_angle).decimal
         else:
             res = arccoth(number, self.angle)
         return res
@@ -1106,7 +1255,7 @@ class SezimalCalculator:
 
     def acoth(self, number):
         if self.decimal:
-            res = acoth(number, self.decimal_angle)
+            res = acoth(number, self.decimal_angle).decimal
         else:
             res = acoth(number, self.angle)
         return res

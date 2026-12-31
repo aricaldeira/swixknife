@@ -61,6 +61,12 @@ button {
     border: 0;
     padding: 0;
     margin: 0;
+    /* Fast taps are not a double-tap zoom */
+    touch-action: manipulation;
+}
+/* The server didn’t answer, the last keys were not considered */
+.calculation-failed {
+    opacity: 0.4;
 }
 .button-clear {
     background-color: #D32F2F;

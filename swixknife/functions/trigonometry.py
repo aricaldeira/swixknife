@@ -28,7 +28,7 @@ from ..base import decimal_to_sezimal
 from ..sezimal import Sezimal, SezimalInteger, SezimalFraction
 from ..constants import *
 from ..base import sezimal_context
-from ..units import sezimal_to_sezimal_unit, decimal_to_sezimal_unit
+from ..units import sezimal_to_sezimal_unit, decimal_to_sezimal_unit, sezimal_to_decimal_unit
 
 
 def _angle_to_mandala_fraction(angle, unit: str = 'mdl') -> SezimalFraction | SympyRational:
@@ -60,6 +60,48 @@ def _float_to_sezimal(result: float) -> Sezimal:
     )
 
 
+def _inverse_function(function_name: str, ratio, unit: str = 'mdl') -> Sezimal:
+    """
+    The argument of an inverse function is a pure number, not an angle;
+    the unit applies to the resulting angle
+    """
+    if not unit:
+        unit = 'mdl'
+
+    if type(ratio) != Decimal:
+        if not isinstance(ratio, Sezimal):
+            ratio = Sezimal(ratio)
+
+        ratio = ratio.decimal
+
+    if sympy:
+        angle = getattr(sympy, function_name)(sympy.Rational(str(ratio))) / (sympy.pi * 2)
+
+        if not (angle.is_real and angle.is_finite):
+            raise ValueError(f'The function {function_name} is not defined for {ratio}')
+
+        angle = _sympy_to_sezimal(angle)
+
+    else:
+        if function_name in ('acsc', 'asec', 'acot'):
+            if ratio == 0 and function_name == 'acot':
+                angle = math.pi / 2
+            else:
+                angle = getattr(math, {'acsc': 'asin', 'asec': 'acos', 'acot': 'atan'}[function_name])(1 / ratio)
+        else:
+            angle = getattr(math, function_name)(ratio)
+
+        angle = _float_to_sezimal(angle / math.tau)
+
+    if unit == 'mdl':
+        return angle
+
+    if unit.endswith('mdl'):
+        return sezimal_to_sezimal_unit(angle, 'mdl', unit)
+
+    return sezimal_to_decimal_unit(angle, 'mdl', unit)
+
+
 def sin(
     angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
@@ -75,17 +117,10 @@ def sin(
 
 
 def arcsin(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.asin(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arcsin(angle.decimal))
-
-    return result
+    return _inverse_function('asin', ratio, unit)
 
 
 asin = arcsin
@@ -106,17 +141,10 @@ def csc(
 
 
 def arccsc(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acsc(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccsc(angle.decimal))
-
-    return result
+    return _inverse_function('acsc', ratio, unit)
 
 
 acsc = arccsc
@@ -137,17 +165,10 @@ def cos(
 
 
 def arccos(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acos(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccos(angle.decimal))
-
-    return result
+    return _inverse_function('acos', ratio, unit)
 
 
 acos = arccos
@@ -168,17 +189,10 @@ def sec(
 
 
 def arcsec(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.asec(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arcsec(angle.decimal))
-
-    return result
+    return _inverse_function('asec', ratio, unit)
 
 
 asec = arcsec
@@ -199,17 +213,10 @@ def tan(
 
 
 def arctan(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.atan(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arctan(angle.decimal))
-
-    return result
+    return _inverse_function('atan', ratio, unit)
 
 
 atan = arctan
@@ -230,17 +237,10 @@ def cot(
 
 
 def arccot(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+    ratio: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
     unit: str = 'mdl',
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acot(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccot(angle.decimal))
-
-    return result
+    return _inverse_function('acot', ratio, unit)
 
 
 acot = arccot
