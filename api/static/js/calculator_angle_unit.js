@@ -40,6 +40,7 @@ function toggle_angle_units() {
         document.getElementById('buttons').style = 'visibility: hidden;';
     } else {
         document.getElementById('buttons').style = 'visibility: visible;';
+        update_calculation();
     };
 };
 

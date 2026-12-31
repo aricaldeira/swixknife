@@ -77,7 +77,10 @@ def _inverse_function(function_name: str, ratio, unit: str = 'mdl') -> Sezimal:
     if sympy:
         angle = getattr(sympy, function_name)(sympy.Rational(str(ratio))) / (sympy.pi * 2)
 
-        if not (angle.is_real and angle.is_finite):
+        #
+        # Sympy can’t always tell symbolically if the result is a real number
+        #
+        if not angle.evalf(n=sezimal_context.decimal_precision + 4).is_real:
             raise ValueError(f'The function {function_name} is not defined for {ratio}')
 
         angle = _sympy_to_sezimal(angle)

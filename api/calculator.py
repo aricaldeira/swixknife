@@ -14,7 +14,7 @@ from io import StringIO
 from flask import send_file, Response, request, jsonify, render_template_string
 from swixknife.localization import sezimal_locale
 from swixknife.calculator import SezimalCalculator
-from swixknife import Sezimal
+from swixknife import Sezimal, SezimalFraction
 
 from main import app, sitemapper
 import main
@@ -206,6 +206,15 @@ def api_calculator_process() -> dict:
     # come all together, in the order they were pressed
     #
     values = dados.get('values') or [dados.get('value', '')]
+
+    #
+    # Only refreshing the display, or repeating the equals sign,
+    # an angle is still an angle
+    #
+    if dados.get('angle_result') and all(value in ('', '=') for value in values):
+        calculator.show_angle(SezimalFraction(dados['angle_result']))
+        values = []
+
     expression = dados['expression']
 
     for value in values:
@@ -269,6 +278,7 @@ def api_calculator_process() -> dict:
         'display': display,
         'decimal_display': decimal_display,
         'niftimal_display': niftimal_display,
+        'angle_result': str(calculator.angle_result) if calculator.angle_result is not None else None,
         'show_spellout': False,
         'spellout': '',
         'separator': calculator.locale.SEZIMAL_SEPARATOR,

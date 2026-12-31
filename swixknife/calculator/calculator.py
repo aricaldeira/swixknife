@@ -16,7 +16,8 @@ from ..base.formatting import PER_SYMBOLS
 from ..exponents import sezimal_exponent_to_decimal_exponent, \
     decimal_exponent_to_sezimal_exponent
 from ..units import sezimal_to_decimal_unit, decimal_to_sezimal_unit, \
-    decimal_to_decimal_unit
+    sezimal_to_sezimal_unit
+from ..exponents import sezimal_exponent_to_factor, sezimal_symbol_to_exponent
 from ..text import sezimal_spellout
 from ..functions.trigonometry import *
 from ..localization import SezimalLocale, sezimal_locale
@@ -35,6 +36,13 @@ _DECIMAL_CALCULATION_PRECISION = 400
 # would take too long to be calculated and displayed
 #
 _MAXIMUM_DIGITS = 10_000
+
+
+_INVERSE_TRIGONOMETRIC_METHODS = tuple(
+    prefix + name
+    for name in ('sin', 'csc', 'cos', 'sec', 'tan', 'cot')
+    for prefix in ('arc', 'a')
+)
 
 
 class _SafeOperations(ast.NodeTransformer):
@@ -91,6 +99,7 @@ class SezimalCalculator:
         self.angle_as_fraction = False
         self.debug = False
         self.currency_mode = False
+        self.angle_result = None
         self.expression = expression
 
     @property
@@ -99,6 +108,7 @@ class SezimalCalculator:
 
     @expression.setter
     def expression(self, text: str):
+        self.angle_result = None
         self._expression = text.replace('E', 'e')
         self._expression = self._expression.replace('pi', 'π').replace('PI', 'π')
         self._expression = self._expression.replace('tau', 'τ').replace('TAU', 'τ')
@@ -372,6 +382,12 @@ class SezimalCalculator:
                 return numerator
 
             return numerator + '⁄' + denominator
+
+        if type(number) == Decimal and keep_original_aspect:
+            #
+            # Avoids the exponents, as in 0E-10
+            #
+            number = format(number, 'f')
 
         precision = self._determine_precision(number, self._decimal_precision)
         recurring_digits_notation = '..' in part if type(part) == str else False
@@ -658,10 +674,11 @@ class SezimalCalculator:
                 decimal_expression += self._format_decimal(part, part=part)
 
                 if argument == 'angle' and self.angle and self.decimal_angle:
-                    if self.angle.endswith('mdl'):
-                        number = decimal_to_sezimal_unit(number, self.decimal_angle, self.angle, return_fraction=self.angle_as_fraction)
-                    else:
-                        number = decimal_to_decimal_unit(number, self.decimal_angle, self.angle, return_fraction=self.angle_as_fraction)
+                    number = self._from_mandala(
+                        self._to_mandala(number, self.decimal_angle),
+                        self.angle,
+                        return_fraction=self.angle_as_fraction,
+                    )
 
                     if not self.angle_as_fraction:
                         number = round(number, self._sezimal_precision)
@@ -728,10 +745,11 @@ class SezimalCalculator:
                     sezimal_expression += self._format_sezimal(part, part=part)
 
                 if argument == 'angle' and self.angle and self.decimal_angle:
-                    if self.angle.endswith('mdl'):
-                        number = sezimal_to_decimal_unit(number, self.angle, self.decimal_angle, return_fraction=self.angle_as_fraction)
-                    else:
-                        number = decimal_to_decimal_unit(number, self.angle, self.decimal_angle, return_fraction=self.angle_as_fraction)
+                    number = self._from_mandala(
+                        self._to_mandala(number, self.angle),
+                        self.decimal_angle,
+                        return_fraction=self.angle_as_fraction,
+                    )
 
                     if not self.angle_as_fraction:
                         number = round(number.decimal, int(self._decimal_precision))
@@ -818,6 +836,7 @@ class SezimalCalculator:
     def _eval_prepared_expression(self):
         with self._calculation_context():
             tree = ast.parse(self._prepared_expression, mode='eval')
+            is_angle = self._is_angle(tree.body)
             tree = ast.fix_missing_locations(_SafeOperations().visit(tree))
 
             names = {
@@ -836,6 +855,12 @@ class SezimalCalculator:
 
             response = eval(compile(tree, '<calculator>', 'eval'), names)
 
+            if is_angle and self.angle and self.decimal_angle:
+                self.show_angle(
+                    self._to_mandala(response, self.decimal_angle if self.decimal else self.angle).simplify()
+                )
+                return
+
             if self.decimal:
                 if type(response) != Decimal:
                     response = response.decimal
@@ -849,6 +874,121 @@ class SezimalCalculator:
                 expression = self._format_sezimal(response)
 
         self.expression = expression
+
+    def show_angle(self, angle: SezimalFraction):
+        """
+        Shows an angle, given in mandalas, in both of the chosen angle units
+        """
+        with self._calculation_context():
+            sezimal_angle = round(Sezimal(self._from_mandala(angle, self.angle)), self._sezimal_precision)
+            decimal_angle = self._from_mandala(angle, self.decimal_angle).decimal
+            decimal_angle = round(decimal_angle, int(self._decimal_precision))
+
+            sezimal_expression = self._format_sezimal(sezimal_angle)
+            decimal_expression = self._format_decimal(decimal_angle)
+
+        #
+        # The angle units replace the measure units
+        #
+        self.unit = ''
+        self.decimal_unit = ''
+
+        decimal = self.decimal
+
+        self.decimal = False
+        self.expression = sezimal_expression
+        display, niftimal_display = self._display, self._niftimal_display
+
+        self.decimal = True
+        self.expression = decimal_expression
+
+        self.decimal = decimal
+        self._display = display
+        self._niftimal_display = niftimal_display
+        self._sezimal_expression = sezimal_expression
+        self._expression = decimal_expression if decimal else sezimal_expression
+        self.angle_result = angle
+
+    def _is_angle(self, node) -> bool:
+        """
+        Inverse trigonometric functions result in angles; so do
+        the sum of angles and the multiples of an angle
+        """
+        if isinstance(node, ast.UnaryOp):
+            return self._is_angle(node.operand)
+
+        if isinstance(node, ast.BinOp):
+            left, right = self._is_angle(node.left), self._is_angle(node.right)
+
+            if isinstance(node.op, (ast.Add, ast.Sub)):
+                return left or right
+            elif isinstance(node.op, ast.Mult):
+                return left != right
+            elif isinstance(node.op, (ast.Div, ast.Mod)):
+                return left and not right
+
+            return False
+
+        return isinstance(node, ast.Call) \
+            and isinstance(node.func, ast.Attribute) \
+            and node.func.attr in _INVERSE_TRIGONOMETRIC_METHODS
+
+    def _split_angle_unit(self, unit: str) -> tuple[SezimalFraction | int, str]:
+        #
+        # In the sezimal side, all the units use sezimal prefixes,
+        # including the ones that aren’t Shastadari units: drad is a ditiradian,
+        # not a deciradian
+        #
+        if unit is self.angle and not unit.endswith('mdl'):
+            for name in ('tau_rad', 'pi_rad', 'arcmin', 'arcsec', 'turn', 'rad', 'deg', 'gon'):
+                if unit == name:
+                    break
+
+                if unit.endswith(name):
+                    prefix = unit[:-len(name)]
+                    return sezimal_exponent_to_factor(sezimal_symbol_to_exponent(prefix), True), name
+
+        return 1, unit
+
+    def _to_mandala(self, angle, unit: str) -> SezimalFraction:
+        factor, unit = self._split_angle_unit(unit)
+
+        if factor != 1:
+            if type(angle) == Decimal:
+                angle = SezimalFraction(angle)
+            elif type(angle) != SezimalFraction:
+                angle = SezimalFraction(*angle.as_integer_ratio())
+
+            angle *= factor
+
+        if unit.endswith('mdl'):
+            return sezimal_to_sezimal_unit(angle, unit, 'mdl', return_fraction=True)
+
+        return decimal_to_sezimal_unit(angle, unit, 'mdl', return_fraction=True)
+
+    def _from_mandala(self, angle, unit: str, return_fraction: bool = True):
+        factor, unit = self._split_angle_unit(unit)
+
+        if unit.endswith('mdl'):
+            angle = sezimal_to_sezimal_unit(angle, 'mdl', unit, return_fraction=True)
+        else:
+            angle = sezimal_to_decimal_unit(angle, 'mdl', unit, return_fraction=True)
+
+        if factor != 1:
+            angle = (angle / factor).simplify()
+
+        if return_fraction:
+            return angle
+
+        return round(Sezimal(angle), sezimal_context.precision)
+
+    def _trigonometric(self, function, angle):
+        res = function(self._to_mandala(angle, self.decimal_angle if self.decimal else self.angle), 'mdl')
+        return res.decimal if self.decimal else res
+
+    def _inverse_trigonometric(self, function, ratio):
+        res = self._from_mandala(function(ratio, 'mdl'), self.decimal_angle if self.decimal else self.angle)
+        return res.decimal if self.decimal else Sezimal(res)
 
     def _invert_sign(self, parts: list[str]) -> list[str]:
         #
@@ -974,147 +1114,75 @@ class SezimalCalculator:
     # dealing with different angle units
     #
     def SIN(self, number):
-        if self.decimal:
-            res = sin(number, self.decimal_angle).decimal
-        else:
-            res = sin(number, self.angle)
-        return res
+        return self._trigonometric(sin, number)
 
 
     def arcsin(self, number):
-        if self.decimal:
-            res = arcsin(number, self.decimal_angle).decimal
-        else:
-            res = arcsin(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arcsin, number)
 
 
     def asin(self, number):
-        if self.decimal:
-            res = asin(number, self.decimal_angle).decimal
-        else:
-            res = asin(number, self.angle)
-        return res
+        return self._inverse_trigonometric(asin, number)
 
 
     def CSC(self, number):
-        if self.decimal:
-            res = csc(number, self.decimal_angle).decimal
-        else:
-            res = csc(number, self.angle)
-        return res
+        return self._trigonometric(csc, number)
 
 
     def arccsc(self, number):
-        if self.decimal:
-            res = arccsc(number, self.decimal_angle).decimal
-        else:
-            res = arccsc(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arccsc, number)
 
 
     def acsc(self, number):
-        if self.decimal:
-            res = acsc(number, self.decimal_angle).decimal
-        else:
-            res = acsc(number, self.angle)
-        return res
+        return self._inverse_trigonometric(acsc, number)
 
 
     def COS(self, number):
-        if self.decimal:
-            res = cos(number, self.decimal_angle).decimal
-        else:
-            res = cos(number, self.angle)
-        return res
+        return self._trigonometric(cos, number)
 
 
     def arccos(self, number):
-        if self.decimal:
-            res = arccos(number, self.decimal_angle).decimal
-        else:
-            res = arccos(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arccos, number)
 
 
     def acos(self, number):
-        if self.decimal:
-            res = acos(number, self.decimal_angle).decimal
-        else:
-            res = acos(number, self.angle)
-        return res
+        return self._inverse_trigonometric(acos, number)
 
 
     def SEC(self, number):
-        if self.decimal:
-            res = sec(number, self.decimal_angle).decimal
-        else:
-            res = sec(number, self.angle)
-        return res
+        return self._trigonometric(sec, number)
 
 
     def arcsec(self, number):
-        if self.decimal:
-            res = arcsec(number, self.decimal_angle).decimal
-        else:
-            res = arcsec(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arcsec, number)
 
 
     def asec(self, number):
-        if self.decimal:
-            res = asec(number, self.decimal_angle).decimal
-        else:
-            res = asec(number, self.angle)
-        return res
+        return self._inverse_trigonometric(asec, number)
 
 
     def TAN(self, number):
-        if self.decimal:
-            res = tan(number, self.decimal_angle).decimal
-        else:
-            res = tan(number, self.angle)
-        return res
+        return self._trigonometric(tan, number)
 
 
     def arctan(self, number):
-        if self.decimal:
-            res = arctan(number, self.decimal_angle).decimal
-        else:
-            res = arctan(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arctan, number)
 
 
     def atan(self, number):
-        if self.decimal:
-            res = atan(number, self.decimal_angle).decimal
-        else:
-            res = atan(number, self.angle)
-        return res
+        return self._inverse_trigonometric(atan, number)
 
 
     def COT(self, number):
-        if self.decimal:
-            res = cot(number, self.decimal_angle).decimal
-        else:
-            res = cot(number, self.angle)
-        return res
+        return self._trigonometric(cot, number)
 
 
     def arccot(self, number):
-        if self.decimal:
-            res = arccot(number, self.decimal_angle).decimal
-        else:
-            res = arccot(number, self.angle)
-        return res
+        return self._inverse_trigonometric(arccot, number)
 
 
     def acot(self, number):
-        if self.decimal:
-            res = acot(number, self.decimal_angle).decimal
-        else:
-            res = acot(number, self.angle)
-        return res
+        return self._inverse_trigonometric(acot, number)
 
 
     def SINH(self, number):

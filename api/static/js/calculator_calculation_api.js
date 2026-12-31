@@ -14,6 +14,7 @@ const REQUEST_TIMEOUT = 15000;
 const REQUEST_ATTEMPTS = 3;
 let calculation_queue = [];
 let calculation_running = false;
+let angle_result = null;
 
 function update_calculation(value = '', expression = null) {
     calculation_queue.push({
@@ -142,6 +143,7 @@ async function send_calculation(values, expression, base) {
         niftimal: localStorage.getItem('sezimal-calculator-niftimal'),
         expression: document.getElementById('expression').innerHTML,
         values: values,
+        angle_result: expression === null ? angle_result : null,
     };
 
     if (expression !== null) {
@@ -151,6 +153,18 @@ async function send_calculation(values, expression, base) {
     };
 
     const result = await request_calculation(dados);
+
+    angle_result = result.angle_result;
+
+    /*
+     * The result of an inverse trigonometric function is shown in the angle units
+     */
+    if (angle_result !== null) {
+        sezimal_prefix = sezimal_angle_prefix;
+        sezimal_unit = sezimal_angle_unit;
+        decimal_prefix = decimal_angle_prefix;
+        decimal_unit = decimal_angle_unit;
+    };
 
     document.getElementById('expression').innerHTML = result.expression;
     document.getElementById('decimal_expression').innerHTML = result.decimal_expression;

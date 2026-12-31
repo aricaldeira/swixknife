@@ -947,6 +947,10 @@ class Sezimal:
             return SezimalInteger(self), SezimalInteger(1)
 
         numerator = SezimalInteger(self._integer + self._fraction, _internal=True)
+
+        if self._sign == -1:
+            numerator = SezimalInteger(numerator * -1)
+
         denominator = SezimalInteger(f'1e+{SezimalInteger(Decimal(self._precision))}')
 
         # gcd = self._find_gcd(numerator, denominator)

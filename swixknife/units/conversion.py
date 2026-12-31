@@ -150,7 +150,10 @@ def _identify_validate_decimal_unit(decimal_unit: str, sezimal_unit: str = None)
     #
     # The unit is prefixed, and the prefix is da
     #
-    elif len(decimal_unit) >= 3 and decimal_unit[0:2] == 'da':
+    # (“darcmin” is a deciarcminute, not a decarcminute)
+    #
+    elif len(decimal_unit) >= 3 and decimal_unit[0:2] == 'da' \
+        and decimal_unit[2:] in UNIT_CONVERSION[sezimal_unit]:
         dp = decimal_unit[0:2]
         du = decimal_unit[2:]
     #
