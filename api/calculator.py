@@ -107,7 +107,7 @@ _KEY_CYCLES = {
 #
 # These are erased as a whole by the backspace
 #
-_BACKSPACE_WHOLE = re.compile(r'(arc[a-z]{3}\(|a[a-z]{3}\(|[A-Z]{3}\(|ln\(|lsez\(|ldec\(|lbin\(|sqrt\(?|cbrt\(?|mod|\u200b?[²³]|.)\s*$', re.DOTALL)
+_BACKSPACE_WHOLE = re.compile(r'(arc[a-z]{3}h?\(|a[a-z]{3}h?\(|[A-Z]{3}H?\(|ln\(|lsez\(|ldec\(|lbin\(|sqrt\(?|cbrt\(?|mod|\u200b?[²³]|.)\s*$', re.DOTALL)
 
 
 def _apply_key(expression: str, value: str, decimal: bool, currency_mode: bool) -> str:

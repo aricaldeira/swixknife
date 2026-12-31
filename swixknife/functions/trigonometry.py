@@ -249,187 +249,135 @@ def arccot(
 acot = arccot
 
 
-def sinh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
-) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
+def _hyperbolic_function(function_name: str, number) -> Sezimal:
+    """
+    The arguments and the results of the hyperbolic functions, and of their
+    inverses, are pure numbers, so there are no angle units involved
+    """
+    if type(number) != Decimal:
+        if not isinstance(number, Sezimal):
+            number = Sezimal(number)
+
+        number = number.decimal
+
+    precision = sezimal_context.decimal_precision + 4
 
     if sympy:
-        result = _sympy_to_sezimal(sympy.sinh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.sinh(angle.decimal))
+        result = getattr(sympy, function_name)(sympy.Rational(str(number)))
+        approximation = result.evalf(n=precision)
 
-    return result
+        #
+        # Not real, or infinite
+        #
+        if not (approximation.is_real and approximation.is_finite):
+            raise ValueError(f'The function {function_name} is not defined for {number}')
+
+        #
+        # The precision is for the decimal places,
+        # so the digits of the integer part have to be added
+        #
+        integer_digits = max(Decimal(str(approximation)).adjusted() + 1, 0)
+        result = str(result.evalf(n=precision + integer_digits))
+
+        return Sezimal(decimal_to_sezimal(result, sezimal_precision=sezimal_context.sezimal_precision))
+
+    number = float(number)
+
+    if function_name in ('csch', 'sech', 'coth'):
+        result = 1 / getattr(math, {'csch': 'sinh', 'sech': 'cosh', 'coth': 'tanh'}[function_name])(number)
+    elif function_name in ('acsch', 'asech', 'acoth'):
+        result = getattr(math, {'acsch': 'asinh', 'asech': 'acosh', 'acoth': 'atanh'}[function_name])(1 / number)
+    else:
+        result = getattr(math, function_name)(number)
+
+    return _float_to_sezimal(result)
+
+
+def sinh(
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
+) -> Sezimal:
+    return _hyperbolic_function('sinh', number)
 
 
 def arcsinh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.asinh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arcsinh(angle.decimal))
-
-    return result
+    return _hyperbolic_function('asinh', number)
 
 
 asinh = arcsinh
 
 
 def csch(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.csch(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.csch(angle.decimal))
-
-    return result
+    return _hyperbolic_function('csch', number)
 
 
 def arccsch(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acsch(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccsch(angle.decimal))
-
-    return result
+    return _hyperbolic_function('acsch', number)
 
 
 acsch = arccsch
 
 
 def cosh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.cosh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.cosh(angle.decimal))
-
-    return result
+    return _hyperbolic_function('cosh', number)
 
 
 def arccosh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acosh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccosh(angle.decimal))
-
-    return result
+    return _hyperbolic_function('acosh', number)
 
 
 acosh = arccosh
 
 
 def sech(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.sech(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.sech(angle.decimal))
-
-    return result
+    return _hyperbolic_function('sech', number)
 
 
 def arcsech(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.asech(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arcsech(angle.decimal))
-
-    return result
+    return _hyperbolic_function('asech', number)
 
 
 asech = arcsech
 
 
 def tanh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.tanh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.tanh(angle.decimal))
-
-    return result
+    return _hyperbolic_function('tanh', number)
 
 
 def arctanh(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.atanh(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arctanh(angle.decimal))
-
-    return result
+    return _hyperbolic_function('atanh', number)
 
 
 atanh = arctanh
 
 
 def coth(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.coth(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.coth(angle.decimal))
-
-    return result
+    return _hyperbolic_function('coth', number)
 
 
 def arccoth(
-    angle: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
-    unit: str = 'mdl',
+    number: str | int | float | Decimal | Sezimal | SezimalInteger | SezimalFraction | Dozenal | DozenalInteger | DozenalFraction,
 ) -> Sezimal:
-    angle = _angle_to_mandala_fraction(angle, unit)
-
-    if sympy:
-        result = _sympy_to_sezimal(sympy.acoth(angle * (sympy.pi * 2)))
-    else:
-        result = _sympy_to_sezimal(math.arccoth(angle.decimal))
-
-    return result
+    return _hyperbolic_function('acoth', number)
 
 
 acoth = arccoth

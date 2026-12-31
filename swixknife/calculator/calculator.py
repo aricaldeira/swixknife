@@ -491,7 +491,10 @@ class SezimalCalculator:
             self._decimal_expression = ''
             return
 
-        if self.expression == '0':
+        #
+        # Zero is zero in all the units, except for the temperature scales
+        #
+        if self.expression == '0' and not (self.decimal_unit and self.unit.endswith(('gtk', 'tap'))):
             if self.sezimal_digits:
                 self._display = '󱸀'
                 self._niftimal_display = '󱸀'
@@ -523,7 +526,8 @@ class SezimalCalculator:
         #
         # One item for each parenthesis still opened:
         # 'angle', the argument is an angle;
-        # 'ratio', the argument of an inverse trigonometric function;
+        # 'ratio', the argument of an inverse trigonometric function,
+        # or of a hyperbolic function, a pure number;
         # '', plain parenthesis
         #
         parentheses = []
@@ -541,6 +545,7 @@ class SezimalCalculator:
             parts = self._invert_sign(parts[:-1])
 
         previous_part = ''
+        before_sign = None
 
         for part in parts:
             part = part.strip()
@@ -549,6 +554,14 @@ class SezimalCalculator:
                 continue
 
             if part in _IN_PREPARED_EXPRESSION_OPERATION:
+                if part == '__SUBTRACT__' and not self._is_operand_end(previous_part):
+                    #
+                    # It’s the sign of the next number
+                    #
+                    before_sign = (display, niftimal_display, sezimal_expression, decimal_display, decimal_expression)
+                else:
+                    before_sign = None
+
                 if part in _PER_OPERATIONS and (self.decimal or not self.currency_mode):
                     #
                     # 5% applies to the number before it only, so that 100 ÷ 5% = 2000
@@ -619,7 +632,7 @@ class SezimalCalculator:
                         decimal_display = decimal_display.replace(symbol, display_text)
                         decimal_expression = decimal_expression.replace(symbol, expression_text)
 
-                if part in _INVERSE_TRIGONOMETRIC_FUNCTION:
+                if part in _INVERSE_TRIGONOMETRIC_FUNCTION or part in _HYPERBOLIC_FUNCTION:
                     parentheses.append('ratio')
                 elif part in _TRIGONOMETRIC_FUNCTION:
                     parentheses.append('angle')
@@ -639,6 +652,10 @@ class SezimalCalculator:
             # The innermost trigonometric function defines what the number is
             #
             argument = next((item for item in reversed(parentheses) if item), '')
+
+            negative = before_sign is not None
+            texts_before_sign = before_sign
+            before_sign = None
 
             if part in _CONSTANTS:
                 prepared_expression += part
@@ -684,7 +701,20 @@ class SezimalCalculator:
                         number = round(number, self._sezimal_precision)
 
                 elif self.unit and self.decimal_unit and argument != 'ratio':
+                    #
+                    # The sign has to be converted together with the number:
+                    # −40 °C isn’t the opposite of 40 °C in the other scales
+                    #
+                    if negative:
+                        number = -number
+
                     number = decimal_to_sezimal_unit(number, self.decimal_unit, self.unit, return_fraction=self.unit_as_fraction)
+
+                    if negative:
+                        if number < 0:
+                            number = number * -1
+                        else:
+                            display, niftimal_display, sezimal_expression = texts_before_sign[:3]
 
                     if not self.unit_as_fraction:
                         number = round(number, self._sezimal_precision)
@@ -755,7 +785,16 @@ class SezimalCalculator:
                         number = round(number.decimal, int(self._decimal_precision))
 
                 elif self.unit and self.decimal_unit and argument != 'ratio':
+                    if negative:
+                        number = number * -1
+
                     number = sezimal_to_decimal_unit(number, self.unit, self.decimal_unit, return_fraction=self.unit_as_fraction)
+
+                    if negative:
+                        if number < 0:
+                            number = number * -1
+                        else:
+                            decimal_display, decimal_expression = texts_before_sign[3:]
 
                     if not self.unit_as_fraction:
                         try:
@@ -990,6 +1029,32 @@ class SezimalCalculator:
         res = self._from_mandala(function(ratio, 'mdl'), self.decimal_angle if self.decimal else self.angle)
         return res.decimal if self.decimal else Sezimal(res)
 
+    def _hyperbolic(self, function, number):
+        #
+        # sinh and cosh have about |x| / ln(6) digits
+        #
+        if function in (sinh, cosh, csch, sech):
+            size = abs(number if type(number) == Decimal else number.decimal)
+
+            if size / Decimal(6).ln() > _MAXIMUM_DIGITS:
+                if function in (sinh, cosh):
+                    raise OverflowError('The result is too big')
+
+                return Decimal(0) if self.decimal else Sezimal(0)
+
+        res = function(number)
+        return res.decimal if self.decimal else res
+
+    def _is_operand_end(self, part: str) -> bool:
+        """
+        After an operand, + and − are operations; otherwise, they’re signs
+        """
+        return bool(part) and (
+            part not in _IN_PREPARED_EXPRESSION_OPERATION
+            or part in ('__RIGHT_PARENTHESIS__', '__SQUARE__', '__CUBE__', '__FACTORIAL__')
+            or part in _PER_OPERATIONS
+        )
+
     def _invert_sign(self, parts: list[str]) -> list[str]:
         #
         # Only numbers and constants have their sign inverted
@@ -1003,11 +1068,7 @@ class SezimalCalculator:
             #
             # Is it an operation between two numbers, or only a sign?
             #
-            binary = len(parts) >= 3 and (
-                parts[-3] not in _IN_PREPARED_EXPRESSION_OPERATION
-                or parts[-3] in ('__RIGHT_PARENTHESIS__', '__SQUARE__', '__CUBE__', '__FACTORIAL__')
-                or parts[-3] in _PER_OPERATIONS
-            )
+            binary = len(parts) >= 3 and self._is_operand_end(parts[-3])
 
             if parts[-2] == '__SUBTRACT__':
                 return parts[:-2] + (['__ADD__'] if binary else []) + [number]
@@ -1186,144 +1247,72 @@ class SezimalCalculator:
 
 
     def SINH(self, number):
-        if self.decimal:
-            res = sinh(number, self.decimal_angle).decimal
-        else:
-            res = sinh(number, self.angle)
-        return res
+        return self._hyperbolic(sinh, number)
 
 
     def arcsinh(self, number):
-        if self.decimal:
-            res = arcsinh(number, self.decimal_angle).decimal
-        else:
-            res = arcsinh(number, self.angle)
-        return res
+        return self._hyperbolic(arcsinh, number)
 
 
     def asinh(self, number):
-        if self.decimal:
-            res = asinh(number, self.decimal_angle).decimal
-        else:
-            res = asinh(number, self.angle)
-        return res
+        return self._hyperbolic(asinh, number)
 
 
     def CSCH(self, number):
-        if self.decimal:
-            res = csch(number, self.decimal_angle).decimal
-        else:
-            res = csch(number, self.angle)
-        return res
+        return self._hyperbolic(csch, number)
 
 
     def arccsch(self, number):
-        if self.decimal:
-            res = arccsch(number, self.decimal_angle).decimal
-        else:
-            res = arccsch(number, self.angle)
-        return res
+        return self._hyperbolic(arccsch, number)
 
 
     def acsch(self, number):
-        if self.decimal:
-            res = acsch(number, self.decimal_angle).decimal
-        else:
-            res = acsch(number, self.angle)
-        return res
+        return self._hyperbolic(acsch, number)
 
 
     def COSH(self, number):
-        if self.decimal:
-            res = cosh(number, self.decimal_angle).decimal
-        else:
-            res = cosh(number, self.angle)
-        return res
+        return self._hyperbolic(cosh, number)
 
 
     def arccosh(self, number):
-        if self.decimal:
-            res = arccosh(number, self.decimal_angle).decimal
-        else:
-            res = arccosh(number, self.angle)
-        return res
+        return self._hyperbolic(arccosh, number)
 
 
     def acosh(self, number):
-        if self.decimal:
-            res = acosh(number, self.decimal_angle).decimal
-        else:
-            res = acosh(number, self.angle)
-        return res
+        return self._hyperbolic(acosh, number)
 
 
     def SECH(self, number):
-        if self.decimal:
-            res = sech(number, self.decimal_angle).decimal
-        else:
-            res = sech(number, self.angle)
-        return res
+        return self._hyperbolic(sech, number)
 
 
     def arcsech(self, number):
-        if self.decimal:
-            res = arcsech(number, self.decimal_angle).decimal
-        else:
-            res = arcsech(number, self.angle)
-        return res
+        return self._hyperbolic(arcsech, number)
 
 
     def asech(self, number):
-        if self.decimal:
-            res = asech(number, self.decimal_angle).decimal
-        else:
-            res = asech(number, self.angle)
-        return res
+        return self._hyperbolic(asech, number)
 
 
     def TANH(self, number):
-        if self.decimal:
-            res = tanh(number, self.decimal_angle).decimal
-        else:
-            res = tanh(number, self.angle)
-        return res
+        return self._hyperbolic(tanh, number)
 
 
     def arctanh(self, number):
-        if self.decimal:
-            res = arctanh(number, self.decimal_angle).decimal
-        else:
-            res = arctanh(number, self.angle)
-        return res
+        return self._hyperbolic(arctanh, number)
 
 
     def atanh(self, number):
-        if self.decimal:
-            res = atanh(number, self.decimal_angle).decimal
-        else:
-            res = atanh(number, self.angle)
-        return res
+        return self._hyperbolic(atanh, number)
 
 
     def COTH(self, number):
-        if self.decimal:
-            res = coth(number, self.decimal_angle).decimal
-        else:
-            res = coth(number, self.angle)
-        return res
+        return self._hyperbolic(coth, number)
 
 
     def arccoth(self, number):
-        if self.decimal:
-            res = arccoth(number, self.decimal_angle).decimal
-        else:
-            res = arccoth(number, self.angle)
-        return res
+        return self._hyperbolic(arccoth, number)
 
 
     def acoth(self, number):
-        if self.decimal:
-            res = acoth(number, self.decimal_angle).decimal
-        else:
-            res = acoth(number, self.angle)
-        return res
+        return self._hyperbolic(acoth, number)
